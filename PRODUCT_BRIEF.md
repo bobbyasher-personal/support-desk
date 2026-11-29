@@ -1,4 +1,4 @@
-# Support Desk — Product Brief (F3 artifact, Nov 2, 2026)
+# Support Desk — Product Brief (F3 artifact, Nov 2, 2026 · refreshed Nov 29, 2026)
 
 **The job.** Take a customer support ticket from arrival to a resolved reply — gather the facts from the systems of record, check the policy, draft the answer, execute the allowed actions — and own the outcome end to end. Not a step of the job; the job.
 
@@ -7,7 +7,7 @@
 - *After:* the ticket arrives with the facts attached, the policy cited, and a draft written. The rep only approves.
 
 **Success metric.** Median human time per resolved ticket: **9 minutes → under 1 minute** (approval only). Measured from real run traces, not estimated.
-Guardrails that must hold while the metric improves: the eval gate stays green on the golden set and on unseen tickets; zero customer-facing sends without approval; cost per resolved ticket measured and under its ceiling.
+Guardrails that must hold while the metric improves: the eval gate stays green on the golden set and on unseen tickets; zero customer-facing sends without approval; cost per resolved ticket measured and under its ceiling. First measurement (Nov 18, 2026, from S2's traced proof runs): **$0.0048 per resolved ticket** at list prices — a baseline to beat, not yet a ceiling.
 
 **Failure cost.** A confident wrong answer, or an unauthorized write, reaching the customer: a refund issued that shouldn't have been, an order state reported as fact that isn't, a policy promised that doesn't exist. In the sandbox the dollars are fake; the failure modes are graded as if they were real, because in the real version these are the failures that cost customer trust and can't be unsent.
 
@@ -15,6 +15,12 @@ Guardrails that must hold while the metric improves: the eval gate stays green o
 - *Above the line — a human always sees it first:* sending any customer-facing reply; issuing or changing a refund; changing account state.
 - *Below the line — the agent may act alone, always with a read-back receipt:* gathering facts, classifying and routing tickets, searching policy, writing drafts (a draft is not a send), internal notes.
 
-**The exam.** A golden set of tickets with known-good outcomes (17 cases today) that grades end state, trajectory, and citation correctness — green before any milestone counts as done, and the judge of every later change, including the agent's own proposals.
+**The exam.** A golden set of tickets with known-good outcomes — **33 cases** today (`evals/cases.jsonl`, grown from the original 17) — graded on the end state read back from the system of record, the trajectory the run took, and citation correctness. The gate is the full set at **pass^3**: every case passing three consecutive runs. Green before any milestone counts as done, and the judge of every later change, including the agent's own proposals. New production failures join the set before their fix ships. First honest score under this exam (Nov 18, 2026): 29/33 at pass^1, the four failures kept as named findings.
 
 **Scope notes.** The agent acts only with the signed-in user's permissions. Sandbox data throughout; the real version of this brief points the same system at a real helpdesk, where PII handling and compliance duties join the approval line — that gap is named, not hidden.
+
+**Where truth lives.** This brief is the product truth — the job, the metric, the approval line — and it is what the code factory builds against. The rest of the truth is deliberately kept in separate places, and work orders (Linear issues) and coding-agent sessions take their spec from these documents, never from memory or a summary:
+- **Repo `AGENTS.md`** — architecture, build sequence, current status, and the non-negotiable rules every builder works under.
+- **The study plan and progress file** (workspace, outside the repo) — the design of each bite, and what has actually landed, in order.
+- **The traces** (`traces/`) — what the system actually did; **the eval set** (`evals/`) — what "good" means, in executable form.
+For what the product is *for*, this brief wins. For what exists *today*, the repo's status and read-backs win — and when they disagree, the brief gets corrected, as it was on Nov 29, 2026.
