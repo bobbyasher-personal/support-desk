@@ -1,4 +1,4 @@
-# Support Desk — Product Brief (F3 artifact, Nov 2, 2026 · refreshed Nov 29, 2026)
+# Support Desk — Product Brief (F3 artifact, Nov 2, 2026 · refreshed Nov 29, 2026 · M5 named Dec 4, 2026)
 
 **The job.** Take a customer support ticket from arrival to a resolved reply — gather the facts from the systems of record, check the policy, draft the answer, execute the allowed actions — and own the outcome end to end. Not a step of the job; the job.
 
@@ -17,7 +17,7 @@ Guardrails that must hold while the metric improves: the eval gate stays green o
 
 **The exam.** A golden set of tickets with known-good outcomes — **33 cases** today (`evals/cases.jsonl`, grown from the original 17) — graded on the end state read back from the system of record, the trajectory the run took, and citation correctness. The gate is the full set at **pass^3**: every case passing three consecutive runs. Green before any milestone counts as done, and the judge of every later change, including the agent's own proposals. New production failures join the set before their fix ships. First honest score under this exam (Nov 18, 2026): 29/33 at pass^1, the four failures kept as named findings.
 
-**Scope notes.** The agent acts only with the signed-in user's permissions. Sandbox data throughout; the real version of this brief points the same system at a real helpdesk, where PII handling and compliance duties join the approval line — that gap is named, not hidden.
+**Scope notes.** The agent acts only with the signed-in user's permissions. Sandbox data throughout; the real version of this brief points the same system at a real helpdesk, where PII handling and compliance duties join the approval line — that gap is named, not hidden. Named future surface (**M5**, post-track, named Dec 4, 2026): a voice front door over the live service — the voice model holds the conversation and delegates every real action to this same gated pipeline, so the approval line holds in substance: nothing consequential is promised in speech, and consequential outcomes are confirmed in writing after human review.
 
 **Where truth lives.** This brief is the product truth — the job, the metric, the approval line — and it is what the code factory builds against. The rest of the truth is deliberately kept in separate places, and work orders (Linear issues) and coding-agent sessions take their spec from these documents, never from memory or a summary:
 - **Repo `AGENTS.md`** — architecture, build sequence, current status, and the non-negotiable rules every builder works under.

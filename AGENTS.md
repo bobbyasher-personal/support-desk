@@ -24,6 +24,7 @@ It is built bite by bite through an Agent Engineering study track (23 bites, Mon
 - **M2 (bite S4):** the team version, built as an ablation ladder — specialists added one at a time to M1, each rung scored on the product's own exam (quality, cost per ticket, latency); the highest rung that beats the one below it ships, with per-module numbers.
 - **M3 (bite S6):** production-shaped service, deployed on Vercel at a live URL; a 100-ticket batch runs unattended; cost per resolved ticket is known.
 - **M4 (bite C1):** finished — failure drills pass or carry named mitigations; eval gate green on 20 unseen tickets.
+- **M5 (post-track, named Dec 4, 2026):** a voice front door over the live M3 service — the voice model holds the conversation and delegates every real action to the existing gated pipeline (front door, not a second brain; the voice model is swappable, no vendor commitment). First experiment: order-status calls only — read-only, nothing consequential promised in speech; consequential outcomes are confirmed in writing after human review. Graded on transcript + end state; cost per resolved call measured before any wider commitment.
 
 ## Build sequence (bite map)
 
