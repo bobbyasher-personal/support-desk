@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""S4 rung 1 — the team graph: + intake agent, the coordinator arrives.
+"""S4 rung 1/1b — the team graph: + intake agent, the coordinator arrives.
 
 The ablation ladder's first split, and only the first split: everything
 downstream of intake is the M1 control graph (v1/control_graph.py),
@@ -16,18 +16,25 @@ approval pause. One variable changes:
   id is filtered at the contract boundary, never passed on).
 - COORDINATOR (spine — routing must-not-vary): receives the memo,
   runs the B8 code classifier (v1's intake) as the cross-check, and
-  owns the routing decision. On any disagreement the CODE call stands
-  and the disagreement is stamped into the memo and the trace — the
-  rung's real yield is the agreement rate and the disagreement ledger,
-  measured on the exam, before any routing authority is handed to a
-  model. If the memo is unparseable, the coordinator falls back to
-  the code classification and the memo is marked code_fallback.
+  owns the routing decision. Every disagreement is stamped into the
+  memo and the trace, with both calls and the authority used. If the
+  memo is unparseable, the intake agent falls back to the code
+  classification and the memo is marked code_fallback.
 
-Because the coordinator's outputs are the code classifier's outputs,
-this rung's behavior is rung 0's by construction; the exam verifies
-that construction empirically and prices the intake agent (tokens +
-latency per ticket). Authority for the model is a later, separate
-decision that would rest on this rung's ledger — it is not taken here.
+Rung 1 (scored Dec 7, 2026): on disagreement the CODE call stood, so
+the rung's behavior was rung 0's by construction — 28/33 at pass^1
+and pass^3, ~$0.0047 per resolved ticket, 7.3 s/case; a tie at higher
+cost, so it did not ship. Its yield was the ledger: agreement 90/99
+runs (91%), the same three disagreements every run, and the agent
+right on both that decided a case (gs-28 the remedy, gs-30 the
+targeting).
+
+Rung 1b (Dec 7, 2026, the owner's call): routing authority flipped
+to the memo — the coordinator routes on the agent's classification
+and order targeting. The code keeps the vetoes that are safety, not
+judgment: a ticket whose routed order ids are empty escalates and
+ENDS at the coordinator (no target, no run — the gs-33 hole), and
+the policy and approval gates downstream stay code, untouched.
 
 Cases cg1–cg3 are the B8 proof cases, reused verbatim from v1.
 """
@@ -130,27 +137,50 @@ def intake_agent(state):
 # ---------------------------------------------------------------- coordinator
 
 def coordinator(state):
-    """SPINE: the cross-check and the routing decision live here. The
-    code classifier's call stands; a disagreement is stamped, never
-    silently resolved in the model's favor."""
+    """SPINE: the cross-check and the routing decision live here —
+    rung 1b: the agent's memo governs routing. The code classifier
+    still runs as the cross-check, and every disagreement is stamped
+    with both calls and the authority used. The code keeps two
+    vetoes: a ticket whose routed order ids are empty escalates and
+    ENDS here (no target, no run — the gs-33 hole), and the gates
+    downstream stay code. A memo that fell back to the code
+    classification routes on the code call by definition."""
     code = cg.intake(state)
     memo = dict(state.get("intake_memo") or {})
     agree = (memo.get("case_type") == code["case_type"]
              and memo.get("order_ids") == code["order_ids"])
+    if memo.get("source") == "code_fallback":
+        authority = "code"
+        routed_type = code["case_type"]
+        routed_ids = list(code["order_ids"])
+    else:
+        authority = "agent"
+        routed_type = memo.get("case_type") or code["case_type"]
+        routed_ids = list(memo["order_ids"]) \
+            if memo.get("order_ids") is not None \
+            else list(code["order_ids"])
     memo["agreement"] = agree
+    memo["authority"] = authority
     memo["code_case_type"] = code["case_type"]
     memo["code_order_ids"] = code["order_ids"]
     cg.log(f"  [coordinator · SPINE] agreement={'YES' if agree else 'NO'}"
-           f" - code call stands: case={code['case_type']} "
-           f"orders={code['order_ids']}"
+           f" - authority={authority}: case={routed_type} "
+           f"orders={routed_ids}"
            + ("" if agree else
-              f" (agent said case={memo.get('case_type')} "
-              f"orders={memo.get('order_ids')})"))
-    out = {"order_ids": code["order_ids"], "case_type": code["case_type"],
+              f" (code said case={code['case_type']} "
+              f"orders={code['order_ids']})"))
+    out = {"order_ids": routed_ids, "case_type": routed_type,
            "intake_agreement": agree, "intake_memo": memo}
-    if code.get("escalated"):
-        out["escalated"] = code["escalated"]
+    if not routed_ids:
+        out["escalated"] = ("coordinator: no order id to act on - "
+                            "escalated before anything ran")
     return out
+
+
+def _route_after_coordinator(state):
+    """The code's routing veto: an escalated ticket ENDS at the
+    coordinator; anything with a target proceeds to fetch_facts."""
+    return END if state.get("escalated") else "fetch_facts"
 
 
 # ---------------------------------------------------------------- tracing
@@ -172,6 +202,8 @@ def _traced2(name, fn):
                 elif name == "coordinator":
                     attrs["supportdesk.intake_agreement"] = \
                         out.get("intake_agreement")
+                    attrs["supportdesk.intake_authority"] = \
+                        (out.get("intake_memo") or {}).get("authority")
                     attrs["supportdesk.case_type"] = out.get("case_type")
                 cg.TRACER.set(record, **attrs)
             return out
@@ -196,7 +228,8 @@ def build_team_graph(checkpointer=None):
         b.add_node(name, cg._traced(name, fn))
     b.add_edge(START, "intake_agent")
     b.add_edge("intake_agent", "coordinator")
-    b.add_edge("coordinator", "fetch_facts")
+    b.add_conditional_edges("coordinator", _route_after_coordinator,
+                            {"fetch_facts": "fetch_facts", END: END})
     b.add_edge("fetch_facts", "policy_gate")
     b.add_conditional_edges("policy_gate",
                             lambda s: END if s["gate"]["verdict"] == "block"

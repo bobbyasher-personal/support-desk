@@ -108,11 +108,25 @@ with contextlib.redirect_stdout(buf):
     state = tg.intake_agent({"ticket": ticket})
     out = tg.coordinator({"ticket": ticket,
                           "intake_memo": state["intake_memo"]})
-    check("on disagreement the code call stands (refund_request)",
+    check("on disagreement the agent's call stands (rung 1b)",
           out["intake_agreement"] is False
-          and out["case_type"] == "refund_request"
+          and out["case_type"] == "replacement_request"
+          and out["intake_memo"]["authority"] == "agent"
           and out["intake_memo"]["code_case_type"] == "refund_request"
           and out["intake_memo"]["case_type"] == "replacement_request")
+
+    # Coordinator: the agent may target a subset of the ticket's ids
+    # (the gs-30 shape) — routing follows the memo's targeting.
+    ticket30 = ("Please refund ORD-2077, it never worked. My other "
+                "order ORD-3101 is fine, leave it alone.")
+    FAKE["text"] = ('{"case_type": "refund_request", "order_ids": '
+                    '["ORD-2077"], "reason": "the pointed-at order"}')
+    state = tg.intake_agent({"ticket": ticket30})
+    out = tg.coordinator({"ticket": ticket30,
+                          "intake_memo": state["intake_memo"]})
+    check("routing follows the memo's order targeting",
+          out["order_ids"] == ["ORD-2077"]
+          and out["intake_agreement"] is False)
 
     # Coordinator: a ticket with no order id escalates, as in v1.
     FAKE["text"] = '{"case_type": "status_inquiry", "order_ids": [],' \
@@ -122,6 +136,15 @@ with contextlib.redirect_stdout(buf):
                           "intake_memo": state["intake_memo"]})
     check("a ticket with no order id escalates at the coordinator",
           out["order_ids"] == [] and bool(out.get("escalated")))
+
+    # The graph itself: a no-id ticket ENDS at the coordinator —
+    # nothing downstream runs (the gs-33 hole, closed by the veto).
+    FAKE["text"] = '{"case_type": "status_inquiry", "order_ids": [],' \
+                   ' "reason": "no order mentioned"}'
+    result = tg.build_team_graph().invoke(
+        {"ticket": "help, something is wrong"})
+    check("a no-id ticket ends at the coordinator, escalated",
+          bool(result.get("escalated")) and "facts" not in result)
 
     # The graph compiles, and the counters are shared with v1.
     check("the team graph compiles", tg.build_team_graph() is not None)
