@@ -7,7 +7,7 @@ runs pass — one lucky run proves nothing). It takes a while and costs
 real tokens; that is the price of the word "done".
 
 Usage (repo venv python):
-  python evals/gate.py [--only gs-01,gs-03]
+  python evals/gate.py [--only gs-01,gs-03] [--graph v1|v2]
 Exit code 0 = green gate. Anything else = red.
 """
 

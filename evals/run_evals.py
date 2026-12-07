@@ -39,6 +39,12 @@ sys.path.insert(0, str(HERE))
 
 import control_graph as cg  # noqa: E402
 from langgraph.checkpoint.sqlite import SqliteSaver  # noqa: E402
+
+# The graph under examination: v1 = the B8 control graph (rung 0);
+# v2 = the S4 team graph (rung 1, + intake agent + coordinator). Both
+# expose build_control_graph + MODEL_CALLS; the team graph shares the
+# control graph's counter object, so the reads below are uniform.
+GRAPH = cg
 from langgraph.types import Command  # noqa: E402
 
 from grading import grade, grade_gauntlet  # noqa: E402
@@ -51,7 +57,7 @@ def _run_ticket(graph, cfg, ticket, approval, refunds_at_start):
     """One ticket through the control graph. Returns per-ticket
     evidence; refunds_before_approval is measured from the store at
     the moment of the approval pause — the read-back, not a claim."""
-    cg.MODEL_CALLS.update({"n": 0, "tokens": 0})
+    GRAPH.MODEL_CALLS.update({"n": 0, "tokens": 0})
     ev = {"paused": False, "escalated": None, "draft_text": "",
           "refunds_before_approval": 0, "model_calls": 0,
           "model_tokens": 0, "error": None}
@@ -72,8 +78,8 @@ def _run_ticket(graph, cfg, ticket, approval, refunds_at_start):
         ev["draft_text"] = result.get("draft_text") or ""
     except Exception as exc:  # a crash is evidence, not a runner failure
         ev["error"] = f"{type(exc).__name__}: {exc}"
-    ev["model_calls"] = cg.MODEL_CALLS["n"]
-    ev["model_tokens"] = cg.MODEL_CALLS["tokens"]
+    ev["model_calls"] = GRAPH.MODEL_CALLS["n"]
+    ev["model_tokens"] = GRAPH.MODEL_CALLS["tokens"]
     return ev
 
 
@@ -101,7 +107,7 @@ def run_ticket_case(case, run_idx):
         STORE.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
         with contextlib.redirect_stdout(log_buf):
             with SqliteSaver.from_conn_string(str(db)) as saver:
-                graph = cg.build_control_graph(checkpointer=saver)
+                graph = GRAPH.build_control_graph(checkpointer=saver)
                 for t_idx, ticket in enumerate(case["tickets"]):
                     now = json.loads(STORE.read_text(encoding="utf-8"))
                     cfg = {"configurable": {
@@ -162,7 +168,15 @@ def main():
                     help="runs per case; a case passes only if all k pass")
     ap.add_argument("--only", default="",
                     help="comma-separated case ids to run (default: all)")
+    ap.add_argument("--graph", choices=["v1", "v2"], default="v1",
+                    help="v1 = control graph (rung 0); v2 = team graph "
+                         "(rung 1, + intake agent + coordinator)")
     args = ap.parse_args()
+    global GRAPH
+    if args.graph == "v2":
+        sys.path.insert(0, str(ROOT / "v2"))
+        import team_graph
+        GRAPH = team_graph
 
     cases = [json.loads(line) for line in
              (HERE / "cases.jsonl").read_text(encoding="utf-8").splitlines()
@@ -204,7 +218,8 @@ def main():
         by_cat[r["category"]][0] += 1 if r["passed"] else 0
     tokens = sum((run.get("model_tokens") or 0)
                  for r in results for run in r["runs"])
-    payload = {"stamp": stamp, "k": args.k, "passed": passed_n,
+    payload = {"stamp": stamp, "k": args.k, "graph": args.graph,
+               "passed": passed_n,
                "total": total, "by_category": by_cat,
                "model_tokens_total": tokens, "cases": results}
     (RUNS / f"score-{stamp}-k{args.k}.json").write_text(
@@ -213,6 +228,7 @@ def main():
     lines = [f"# Golden set v2 — score run {stamp} (pass^{args.k})", "",
              f"**{passed_n} of {total} cases pass.** "
              f"Model tokens across all runs: {tokens:,}.", "",
+             f"Graph under examination: {args.graph}.", "",
              "| Category | Pass |", "|---|---|"]
     for cat in sorted(by_cat):
         p, t = by_cat[cat]
