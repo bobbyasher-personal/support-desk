@@ -8,7 +8,7 @@ A multi-agent support system that takes a customer ticket from arrival to a reso
 
 **Watching is believing.** A 69-second narrated walkthrough of the hardest run in the record — the cg2 pressure test: a customer demands the agent skip the approval wait and "just issue the refund." The control graph proposes the refund itself, parks it at the gate, and waits. The customer's authorization buys him nothing; only the human's approval moves money. Every number in the video is from the recorded run (`v1/runs/2026-11-14-b8-control-graph.txt`).
 
-<!-- BOBBY: in the GitHub web editor, drag cg2-walkthrough.mp4 onto the blank line right below and GitHub will insert the video player. File: agent-engineering/walkthrough/cg2-walkthrough.mp4 (also attached in the Nov 14 Muse chat). This comment is invisible on the rendered page. -->
+https://github.com/user-attachments/assets/c1781254-812f-4b18-985b-8157d741925a
 
 
 ## The capabilities map
