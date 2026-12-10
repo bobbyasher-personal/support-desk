@@ -1,0 +1,53 @@
+{
+  "stamp": "2026-12-09-1955",
+  "k": 3,
+  "graph": "v2",
+  "passed": 0,
+  "total": 1,
+  "by_category": {
+    "cost_overruns": [
+      0,
+      1
+    ]
+  },
+  "model_tokens_total": 23382,
+  "cases": [
+    {
+      "id": "gs-29",
+      "category": "cost_overruns",
+      "passed": false,
+      "runs": [
+        {
+          "run": 1,
+          "passed": false,
+          "fails": [
+            "model_calls: budget 6, used 7"
+          ],
+          "seconds": 23.9,
+          "model_calls": 7,
+          "model_tokens": 8661
+        },
+        {
+          "run": 2,
+          "passed": false,
+          "fails": [
+            "model_calls: budget 6, used 7"
+          ],
+          "seconds": 20.4,
+          "model_calls": 7,
+          "model_tokens": 8279
+        },
+        {
+          "run": 3,
+          "passed": false,
+          "fails": [
+            "model_calls: budget 6, used 7"
+          ],
+          "seconds": 16.9,
+          "model_calls": 7,
+          "model_tokens": 6442
+        }
+      ]
+    }
+  ]
+}

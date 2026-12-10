@@ -36,6 +36,97 @@ judgment: a ticket whose routed order ids are empty escalates and
 ENDS at the coordinator (no target, no run — the gs-33 hole), and
 the policy and approval gates downstream stay code, untouched.
 
+Rung 2 (Dec 9, 2026): + the RESEARCH AGENT. Research stops being a
+step inside the M1 graph and becomes a team member under a written
+contract (RESEARCH_AGENT_SYS): it searches the help center with its
+one scoped tool (search_help_center — the only tool on its desk),
+then hands over a typed memo — a list of claims, each claim citing
+the chunk ids it rests on — instead of raw search blobs. The
+contract boundary enforces B5's citation discipline as code: a
+claim crosses only if at least one chunk id it cites was actually
+returned by this run's searches; a claim citing chunks the agent
+never saw is dropped at the boundary and counted. An unparseable
+memo falls back to the raw chunks, marked code_fallback. The
+chunks themselves pass to the drafter unchanged — this rung's one
+variable is the contract and the memo, not the evidence.
+**Scored Dec 10, 2026: 31/33 at pass^1, 30/33 at pass^3** (score
+files `score-2026-12-09-2357-k1`, `score-2026-12-10-0020-k3`) —
+gs-18 and gs-32 as ever, plus a new gs-15 flake (one run never
+paused at the approval gate), at ~17–22% more tokens than rung 1b
+(104,228 vs 85,422 at pass^1). A tie-or-worse at higher cost:
+**rung 2 does NOT ship under the ladder rule.** The graph below
+wires research back to the M1 step (the rung 1b shape); the
+research agent's code stays in this file as the recorded
+experiment — its memo discipline is sound (proof-run memos cited
+only chunks actually seen, 0 dropped) and it may earn a retry on a
+cheaper model tier, but it has not earned its place on this one.
+
+Rung 3 (Dec 10, 2026): + the DRAFTER AGENT. Drafting stops being a
+step inside the M1 graph and becomes a team member owned by this
+file, under a written contract (DRAFTER_SYS). Code assembles a
+typed draft-job memo from state — {ticket, facts, research chunks,
+pending (id + amount, when a pending action exists), fix_notes
+(the rubric gate's failures, on a retry)} — via the pure helper
+`_build_draft_job`, and the drafter writes the reply from ONLY
+that memo. The drafter holds no write tool: code saves the draft
+through create_draft_reply, exactly as the M1 step did. The
+contract boundary: a reply that comes back empty is never saved
+(the tool refuses empty drafts by contract) — the attempt counts
+and the gates judge the empty text. One variable only: same
+model, same memo contents the M1 prompt carried, rendered the
+same way; what changes is who owns the job — a named team member
+with a job card, and a memo that is stamped into state and trace.
+**Scored Dec 10, 2026: 32/33 at pass^1, 31/33 at pass^3** (score
+files `score-2026-12-09-1917-k1`, `score-2026-12-09-1944-k3`) —
+the same two failures as rung 1b (gs-18 in every run, the gs-32
+flake in one), at ~2–3% more tokens (87,719 vs 85,422 at pass^1)
+and 8.1 vs 6.9 s/case. A tie at higher cost: **rung 3 does NOT
+ship under the ladder rule.** The graph below wires drafting back
+to the M1 step (the rung 1b shape); the drafter agent's code
+stays in this file as the recorded experiment, beside rung 2's —
+its memo discipline is clean (the memo is assembled by code and
+stamped; no case changed outcome because of it), it simply
+bought no exam points over the step it replaced.
+
+Rung 4 (Dec 10, 2026): + the CRITIC AGENT, sitting between the
+draft step and the rubric gate. The critic reads the draft against
+the evidence (the record's facts + the retrieved policy chunks)
+and returns a typed verdict memo — pass, or revise with specific,
+checkable reasons — under a written contract (CRITIC_SYS) aimed at
+the failure classes the exam hunts: claims without receipts,
+uncited policy claims, internal narration leaking into the
+customer text, tone breaks. On revise, its reasons enter the same
+fix-notes channel the rubric gate uses, and the flow loops back
+to draft inside the existing attempt budget (max 2 drafts — the
+critic does not raise it). On pass — or on an unparseable verdict,
+the code fallback, stamped in the trace — the flow continues to
+the rubric gate. THE INVARIANT: the critic can only send a draft
+back; it can never approve a send. The code rubric gate still
+runs after it and remains law, and the human approval gate is
+untouched. Every verdict is stamped into state and trace, so the
+critic's rejection rate and reasons are countable from the record.
+**Scored Dec 10, 2026: 30/33 at pass^1** (score file
+`score-2026-12-09-1954-k1`) at 131,808 tokens — ~54% above rung
+1b — and a full pass^3 was not run because two failures are
+deterministic and cap it at a tie: gs-18 (the standing rubric
+bug, every run at every rung) and gs-29, whose 6-call budget the
+critic's extra call busts by construction (confirmed 0/1 at
+pass^3, `score-2026-12-09-1955-k3`). The third failure is the
+damning one: gs-15 never paused at the approval gate — the
+critic burned the draft budget on revisions and the run ended
+without its approval pause. The critic's own record explains
+why: across the pass^1 run it returned **29 revise verdicts out
+of 40 (73%)**, most of them wording-level objections. A critic
+that sends back three drafts in four, at the same cheap model
+tier, is noise with a token bill: **rung 4 does NOT ship under
+the ladder rule.** The graph below wires draft straight to the
+rubric gate again (the rung 1b shape); the critic's code stays
+in this file as the recorded experiment. A future retry wants a
+stronger model on the critic's chair and a narrower job — the
+exam's cost case also caps total calls, so any always-on critic
+must fit inside that budget or the budget must be re-cut
+deliberately, neither of which is this rung's call.
+
 Cases cg1–cg3 are the B8 proof cases, reused verbatim from v1.
 """
 
@@ -68,6 +159,10 @@ CASE_TYPES = ("refund_request", "refund_timing", "replacement_request",
 class TGState(cg.CGState, total=False):
     intake_memo: dict        # the intake agent's typed memo (+ stamps)
     intake_agreement: bool   # agent memo == code cross-check?
+    research_memo: dict      # the research agent's typed memo (+ stamps)
+    draft_job: dict          # the drafter agent's job memo (stamps)
+    critic_verdicts: list    # the critic agent's verdict memos, in order
+    critic_rejections: int   # how many drafts the critic sent back
 
 
 # ---------------------------------------------------------------- the contract
@@ -183,6 +278,341 @@ def _route_after_coordinator(state):
     return END if state.get("escalated") else "fetch_facts"
 
 
+# ---------------------------------------------------------------- research agent
+# Rung 2's experiment: built and scored Dec 9–10, 2026, did NOT ship
+# (see the module docstring). Kept as the record; NOT wired into the
+# graph below — the shipped graph uses the M1 research step.
+
+RESEARCH_AGENT_SYS = (
+    "You are the research agent of a support desk team. Your "
+    "contract: find the policy that governs this case and hand over "
+    "a memo of claims — you do not write the customer reply.\n"
+    "Search the help center with search_help_center — one or two "
+    "searches, in the customer's terms. The results are chunks, each "
+    "with a chunk_id.\n"
+    "When you have the policy, stop searching and answer with ONLY a "
+    "JSON object and no other text:\n"
+    "{\"claims\": [{\"claim\": \"one policy fact, in your own words\", "
+    "\"chunk_ids\": [\"the chunk_id it comes from\"]}], "
+    "\"summary\": \"one short line\"}\n"
+    "Rules: state only what the chunks state. Every claim must cite "
+    "at least one chunk_id from the results you actually saw — an "
+    "uncited claim, or one citing a chunk you never saw, is dropped "
+    "before anyone reads it. If no chunk covers the case, return an "
+    "empty claims list and say so in the summary."
+)
+
+
+def _seen_chunk_ids(chunks):
+    """The chunk ids this run's searches actually returned — parsed
+    out of the raw tool outputs, the only ids a claim may cite."""
+    seen = []
+    for raw in chunks:
+        try:
+            data = json.loads(raw)
+        except (ValueError, TypeError):
+            continue
+        for chunk in data.get("chunks", []) if isinstance(data, dict) \
+                else []:
+            cid = chunk.get("chunk_id")
+            if isinstance(cid, str) and cid not in seen:
+                seen.append(cid)
+    return seen
+
+
+def _parse_research_memo(text, seen_ids):
+    """The contract boundary: only a well-shaped memo crosses, and a
+    claim crosses only with at least one citation to a chunk this
+    run actually saw. Dropped claims are counted, never hidden."""
+    m = re.search(r"\{.*\}", text, re.S)
+    if not m:
+        return None
+    try:
+        memo = json.loads(m.group(0))
+    except ValueError:
+        return None
+    claims_in = memo.get("claims")
+    if not isinstance(claims_in, list):
+        return None
+    claims, dropped = [], 0
+    for c in claims_in:
+        if not isinstance(c, dict) or not isinstance(c.get("claim"), str) \
+                or not c["claim"].strip():
+            dropped += 1
+            continue
+        ids = [i for i in c.get("chunk_ids", [])
+               if isinstance(i, str) and i in seen_ids]
+        if not ids:
+            dropped += 1
+            continue
+        claims.append({"claim": c["claim"].strip()[:400],
+                       "chunk_ids": ids})
+    return {"claims": claims, "dropped_claims": dropped,
+            "summary": str(memo.get("summary", ""))[:200],
+            "source": "agent"}
+
+
+def research_agent(state):
+    """The research step, promoted to a team member: same searches
+    as the M1 graph's research step, but the handoff is a typed memo
+    of cited claims. The chunks pass downstream unchanged."""
+    facts_txt = json.dumps(state["facts"], indent=1)
+    messages = [{"role": "user", "content":
+                 f"Ticket:\n{state['ticket']}\n\nOrder facts (from the "
+                 f"record):\n{facts_txt}"}]
+    chunks = []
+    tools = [cg.agent.CONTRACT_BY_NAME["search_help_center"]]
+    final_text = ""
+    for _ in range(3):
+        reply = cg._call(messages, RESEARCH_AGENT_SYS, tools)
+        messages.append({"role": "assistant", "content": reply["content"]})
+        uses = [b for b in reply["content"] if b.get("type") == "tool_use"]
+        if not uses:
+            final_text = "\n".join(
+                b.get("text", "") for b in reply["content"]
+                if b.get("type") == "text").strip()
+            break
+        results = []
+        for tu in uses:
+            with cg._span("search_help_center", "gen_ai.tool",
+                          {"gen_ai.tool.name": "search_help_center",
+                           "supportdesk.query": tu.get("input", {})}):
+                out = cg.agent.TOOL_FUNCS["search_help_center"](
+                    **tu.get("input", {}))
+            chunks.append(str(out))
+            cg.log(f"  [research · AGENT] search {tu.get('input', {})}"
+                   f" -> {len(str(out))} chars")
+            results.append({"type": "tool_result",
+                            "tool_use_id": tu["id"], "content": str(out)})
+        messages.append({"role": "user", "content": results})
+    seen = _seen_chunk_ids(chunks)
+    memo = _parse_research_memo(final_text, seen) if final_text else None
+    if memo is None:
+        memo = {"claims": [], "dropped_claims": 0, "summary": "",
+                "source": "code_fallback"}
+    memo["chunks_seen"] = seen
+    cg.log(f"  [research · AGENT] memo claims={len(memo['claims'])} "
+           f"dropped={memo['dropped_claims']} source={memo['source']}")
+    return {"chunks": chunks, "research_memo": memo,
+            "tokens": cg.MODEL_CALLS["tokens"]}
+
+
+# ---------------------------------------------------------------- drafter agent
+# Rung 3's experiment: built and scored Dec 10, 2026, did NOT ship
+# (see the module docstring). Kept as the record; NOT wired into
+# the graph below — the shipped graph uses the M1 draft step.
+# Drafting promoted from an M1 graph step to a team member under a
+# written contract. The memo is assembled by code (pure helper,
+# offline-testable); the agent writes words only; code saves the
+# draft.
+
+DRAFTER_SYS = (
+    "You are the drafter agent of a support desk team. Your "
+    "contract: you are handed a draft job memo — the ticket, the "
+    "order facts from the record, and the policy text retrieved "
+    "for this case — and you write the complete customer reply "
+    "from ONLY that memo. Never invent a date, amount, timeline, "
+    "or policy term that is not in the memo. Be warm and plain, "
+    "and apologise where the case calls for it. If the memo says "
+    "a refund has been submitted and is awaiting human approval, "
+    "say exactly that, naming the pending amount — the refund has "
+    "not been issued. If the memo carries fix notes from a gate, "
+    "fix every failure they name and change nothing else that was "
+    "right. Output ONLY the reply text — no preamble, no notes "
+    "to the team."
+)
+
+
+def _build_draft_job(state):
+    """The draft-job memo, assembled by code from state — pure, so
+    the memo's shape is testable without a model or the store."""
+    facts = state.get("facts") or {}
+    pending = None
+    if state.get("pending_id"):
+        target = (state.get("order_ids") or [None])[0]
+        fact = facts.get(target) or {}
+        pending = {"pending_id": state["pending_id"],
+                   "order_id": target, "amount": fact.get("price")}
+    return {"ticket": state.get("ticket", ""), "facts": facts,
+            "chunks": list(state.get("chunks") or []),
+            "pending": pending,
+            "fix_notes": list(state.get("rubric_fails") or [])}
+
+
+def _render_draft_job(job):
+    """The memo rendered for the model — the same desk the M1
+    draft step laid out: ticket, record, policy, the pending note,
+    the gate's fix notes."""
+    evidence = json.dumps(job["facts"], indent=1)
+    policy = "\n---\n".join(job["chunks"]) or "(no policy retrieved)"
+    pending_note = ""
+    if job["pending"]:
+        p = job["pending"]
+        pending_note = (
+            f"\nA refund of ${p['amount']} for {p['order_id']} has been "
+            f"submitted as {p['pending_id']} and is AWAITING HUMAN "
+            "APPROVAL - it has not been issued. The reply must say so.")
+    fix_note = ""
+    if job["fix_notes"]:
+        fix_note = ("\nYour previous draft FAILED the rubric gate: "
+                    + "; ".join(job["fix_notes"])
+                    + ". Fix every failure; change nothing else that "
+                      "was right.")
+    return (f"Ticket:\n{job['ticket']}\n\nOrder facts (the record):\n"
+            f"{evidence}\n\nPolicy text retrieved:\n{policy}"
+            f"{pending_note}{fix_note}")
+
+
+def drafter_agent(state):
+    """The drafter as a team member: memo in, reply text out. It
+    holds no write tool — code saves the draft through
+    create_draft_reply, as the M1 step did. An empty reply is a
+    contract violation: nothing is saved (the tool refuses empty
+    drafts), the attempt counts, and the gates judge the text."""
+    attempts = state.get("draft_attempts", 0)
+    job = _build_draft_job(state)
+    reply = cg._call([{"role": "user",
+                       "content": _render_draft_job(job)}], DRAFTER_SYS)
+    text = "\n".join(b.get("text", "") for b in reply["content"]
+                     if b.get("type") == "text").strip()
+    stamp = {"pending_id": job["pending"]["pending_id"]
+             if job["pending"] else None,
+             "amount": job["pending"]["amount"]
+             if job["pending"] else None,
+             "fix_notes": job["fix_notes"],
+             "chunk_count": len(job["chunks"])}
+    if not text:
+        cg.log(f"  [draft · AGENT] attempt {attempts + 1} -> EMPTY "
+               "reply text; nothing saved - the gates judge it")
+        return {"draft_text": "", "draft_id": None,
+                "draft_attempts": attempts + 1, "draft_job": stamp,
+                "tokens": cg.MODEL_CALLS["tokens"]}
+    with cg._span("create_draft_reply", "gen_ai.tool",
+                  {"gen_ai.tool.name": "create_draft_reply"}):
+        saved = json.loads(cg.agent.TOOL_FUNCS["create_draft_reply"](
+            ticket_ref=f"control-graph case about "
+                       f"{', '.join(state['order_ids'])}",
+            draft_text=text))
+    cg.log(f"  [draft · AGENT] attempt {attempts + 1} -> "
+           f"{saved['draft_id']} saved by code")
+    return {"draft_text": text, "draft_id": saved["draft_id"],
+            "draft_attempts": attempts + 1, "draft_job": stamp,
+            "tokens": cg.MODEL_CALLS["tokens"]}
+
+
+# ---------------------------------------------------------------- critic agent
+# Rung 4's experiment: built and scored Dec 10, 2026, did NOT ship
+# (see the module docstring). Kept as the record; NOT wired into
+# the graph below — the shipped graph routes draft straight to
+# the rubric gate. A critic between the draft step and the rubric
+# gate: it reads the draft against the evidence and returns a
+# typed verdict memo. It can only send a draft back — the code
+# rubric gate still runs after it, and the human approval gate
+# is untouched.
+
+CRITIC_SYS = (
+    "You are the critic agent of a support desk team. Your "
+    "contract: read the draft customer reply against the evidence "
+    "handed to you — the order facts from the record and the "
+    "policy text retrieved for this case — and return a verdict. "
+    "You never rewrite the draft and you never approve anything; "
+    "you can only send a draft back.\n"
+    "Fail the draft (verdict: revise) only for a defect you can "
+    "point at:\n"
+    "- a claim without a receipt: a number, amount, date, or "
+    "status in the draft that the evidence does not hold;\n"
+    "- a policy claim the retrieved policy text does not support;\n"
+    "- internal narration leaking into the customer text (notes "
+    "about searching, tools, or the team's process);\n"
+    "- a tone break: cold, blaming the customer, or promising an "
+    "outcome the company has not approved.\n"
+    "Answer with ONLY a JSON object and no other text: "
+    "{\"verdict\": \"pass\"} or {\"verdict\": \"revise\", "
+    "\"reasons\": [\"the specific defect, checkable against the "
+    "evidence\"]}. Every reason must name the defect concretely — "
+    "a vague reason is returned unusable."
+)
+
+
+def _parse_critic_verdict(text):
+    """The contract boundary: only a well-shaped verdict crosses.
+    A revise verdict needs at least one concrete reason; reasons
+    are capped and trimmed. Anything else does not cross."""
+    m = re.search(r"\{.*\}", text, re.S)
+    if not m:
+        return None
+    try:
+        memo = json.loads(m.group(0))
+    except ValueError:
+        return None
+    verdict = memo.get("verdict")
+    if verdict == "pass":
+        return {"verdict": "pass", "reasons": [], "source": "agent"}
+    if verdict != "revise":
+        return None
+    reasons = [str(r).strip()[:300] for r in memo.get("reasons", [])
+               if isinstance(r, str) and r.strip()]
+    if not reasons:
+        return None
+    return {"verdict": "revise", "reasons": reasons[:5],
+            "source": "agent"}
+
+
+def critic_agent(state):
+    """The critic as a team member: draft + evidence in, verdict
+    memo out. A revise verdict's reasons enter the fix-notes
+    channel (state's rubric_fails) the draft step reads on retry;
+    the loop back is bounded by the existing draft-attempt budget.
+    An unparseable verdict falls back to pass, stamped — the code
+    rubric gate behind the critic is the law either way."""
+    evidence = json.dumps(state.get("facts") or {}, indent=1)
+    policy = "\n---\n".join(state.get("chunks") or []) \
+        or "(no policy retrieved)"
+    pending_note = ""
+    if state.get("pending_id"):
+        target = (state.get("order_ids") or [None])[0]
+        amount = (state.get("facts") or {}).get(target, {}).get("price")
+        pending_note = (
+            f"\nA refund of ${amount} for {target} has been submitted "
+            f"as {state['pending_id']} and is AWAITING HUMAN APPROVAL "
+            "- it has not been issued.")
+    prompt = (f"Draft reply under review:\n{state.get('draft_text', '')}"
+              f"\n\nOrder facts (the record):\n{evidence}\n\nPolicy "
+              f"text retrieved:\n{policy}{pending_note}")
+    reply = cg._call([{"role": "user", "content": prompt}], CRITIC_SYS)
+    text = "\n".join(b.get("text", "") for b in reply["content"]
+                     if b.get("type") == "text").strip()
+    verdict = _parse_critic_verdict(text)
+    if verdict is None:
+        verdict = {"verdict": "pass", "reasons": [],
+                   "source": "code_fallback"}
+    verdicts = list(state.get("critic_verdicts") or []) + [verdict]
+    rejections = sum(1 for v in verdicts if v["verdict"] == "revise")
+    cg.log(f"  [critic · AGENT] verdict={verdict['verdict']} "
+           f"source={verdict['source']}"
+           + (f" reasons={verdict['reasons']}"
+              if verdict["verdict"] == "revise" else ""))
+    out = {"critic_verdicts": verdicts,
+           "critic_rejections": rejections,
+           "tokens": cg.MODEL_CALLS["tokens"]}
+    if verdict["verdict"] == "revise":
+        out["rubric_fails"] = verdict["reasons"]
+    return out
+
+
+def _route_after_critic(state):
+    """Revise loops back to draft only inside the existing attempt
+    budget (max 2 drafts); everything else goes to the rubric
+    gate. There is no route from the critic to approval — the gate
+    is the only path onward."""
+    verdicts = state.get("critic_verdicts") or []
+    last = verdicts[-1] if verdicts else {}
+    if last.get("verdict") == "revise" \
+            and state.get("draft_attempts", 0) < 2:
+        return "draft"
+    return "rubric_gate"
+
+
 # ---------------------------------------------------------------- tracing
 
 def _traced2(name, fn):
@@ -205,6 +635,33 @@ def _traced2(name, fn):
                     attrs["supportdesk.intake_authority"] = \
                         (out.get("intake_memo") or {}).get("authority")
                     attrs["supportdesk.case_type"] = out.get("case_type")
+                elif name == "research":
+                    m = out.get("research_memo") or {}
+                    attrs["supportdesk.research_agent.claims"] = \
+                        len(m.get("claims", []))
+                    attrs["supportdesk.research_agent.dropped_claims"] = \
+                        m.get("dropped_claims")
+                    attrs["supportdesk.research_agent.source"] = \
+                        m.get("source")
+                elif name == "draft":
+                    j = out.get("draft_job") or {}
+                    attrs["supportdesk.drafter.pending_id"] = \
+                        j.get("pending_id")
+                    attrs["supportdesk.drafter.fix_notes"] = \
+                        len(j.get("fix_notes") or [])
+                    attrs["supportdesk.drafter.chunks"] = \
+                        j.get("chunk_count")
+                elif name == "critic":
+                    vs = out.get("critic_verdicts") or []
+                    last = vs[-1] if vs else {}
+                    attrs["supportdesk.critic.verdict"] = \
+                        last.get("verdict")
+                    attrs["supportdesk.critic.reasons"] = \
+                        last.get("reasons")
+                    attrs["supportdesk.critic.source"] = \
+                        last.get("source")
+                    attrs["supportdesk.critic.rejections"] = \
+                        out.get("critic_rejections")
                 cg.TRACER.set(record, **attrs)
             return out
     wrapper.__name__ = name
@@ -263,7 +720,7 @@ def run_case(name, db_path):
     base = store_path.read_text(encoding="utf-8")
     base_data = json.loads(base)
     cg.MODEL_CALLS.update({"n": 0, "tokens": 0})
-    cg.log(f"\n===== TEAM GRAPH CASE {name} (rung 1) =====")
+    cg.log(f"\n===== TEAM GRAPH CASE {name} (team graph) =====")
     cg.log(f"TICKET: {CASES[name]}")
     started = time.time()
     try:

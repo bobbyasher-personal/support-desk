@@ -146,6 +146,212 @@ with contextlib.redirect_stdout(buf):
     check("a no-id ticket ends at the coordinator, escalated",
           bool(result.get("escalated")) and "facts" not in result)
 
+    # Rung 2: the research memo's contract boundary. Seen ids are
+    # the only ids a claim may cite.
+    seen = ["refund-timing/c1", "refund-timing/c2"]
+    memo = tg._parse_research_memo(
+        '{"claims": [{"claim": "refunds land in 5 to 7 business days",'
+        ' "chunk_ids": ["refund-timing/c1"]}], "summary": "timing"}',
+        seen)
+    check("a claim citing a seen chunk crosses the boundary",
+          memo is not None and len(memo["claims"]) == 1
+          and memo["dropped_claims"] == 0 and memo["source"] == "agent")
+
+    memo = tg._parse_research_memo(
+        '{"claims": [{"claim": "refunds are instant",'
+        ' "chunk_ids": ["refund-timing/c9"]}], "summary": "made up"}',
+        seen)
+    check("a claim citing a chunk never seen is dropped, counted",
+          memo is not None and memo["claims"] == []
+          and memo["dropped_claims"] == 1)
+
+    memo = tg._parse_research_memo(
+        '{"claims": [{"claim": "no citation at all", "chunk_ids": []}],'
+        ' "summary": "bare"}', seen)
+    check("an uncited claim is dropped at the boundary",
+          memo is not None and memo["claims"] == []
+          and memo["dropped_claims"] == 1)
+
+    memo = tg._parse_research_memo("the policy says refunds take a"
+                                   " week or so", seen)
+    check("an unparseable research memo does not cross",
+          memo is None)
+
+    # Seen ids are parsed out of the raw tool outputs themselves.
+    raw = json.dumps({"chunks": [{"chunk_id": "refund-timing/c1",
+                                  "text": "x"},
+                                 {"chunk_id": "exchanges/c2",
+                                  "text": "y"}],
+                      "note": "cite"})
+    check("seen chunk ids come from the search results",
+          tg._seen_chunk_ids([raw]) == ["refund-timing/c1",
+                                        "exchanges/c2"])
+
+    # The research agent falls back to raw chunks on prose output.
+    FAKE["text"] = "Refunds take 5 to 7 business days."
+    out = tg.research_agent({"ticket": "when does my refund land?",
+                             "facts": {}})
+    check("prose from the research agent falls back, chunks kept",
+          out["research_memo"]["source"] == "code_fallback"
+          and out["chunks"] == [])
+
+    # Rung 3: the draft-job memo is assembled by code, purely.
+    job = tg._build_draft_job(
+        {"ticket": "my ORD-3101 arrived damaged, money back",
+         "facts": {"ORD-3101": {"price": 49.99, "status": "delivered"}},
+         "order_ids": ["ORD-3101"], "chunks": ["chunk-a"],
+         "pending_id": "PEND-0099"})
+    check("the draft job names the pending action and its amount",
+          job["pending"] == {"pending_id": "PEND-0099",
+                             "order_id": "ORD-3101", "amount": 49.99}
+          and job["fix_notes"] == [] and job["chunks"] == ["chunk-a"])
+
+    job = tg._build_draft_job(
+        {"ticket": "where is ORD-1042?",
+         "facts": {"ORD-1042": {"price": 24.5, "status": "in transit"}},
+         "order_ids": ["ORD-1042"]})
+    check("no pending action, no pending in the memo",
+          job["pending"] is None)
+
+    job = tg._build_draft_job(
+        {"ticket": "t", "facts": {}, "order_ids": [],
+         "rubric_fails": ["draft claims $25.00, which is in neither "
+                          "the record nor the policy"]})
+    check("a retry's memo carries the gate's failures as fix notes",
+          job["fix_notes"] == ["draft claims $25.00, which is in "
+                               "neither the record nor the policy"])
+
+    rendered = tg._render_draft_job(tg._build_draft_job(
+        {"ticket": "my ORD-3101 arrived damaged, money back",
+         "facts": {"ORD-3101": {"price": 49.99, "status": "delivered"}},
+         "order_ids": ["ORD-3101"], "pending_id": "PEND-0099",
+         "rubric_fails": ["no apology"]}))
+    check("the rendered memo carries the pending note and fix notes",
+          "PEND-0099" in rendered and "AWAITING HUMAN APPROVAL"
+          in rendered and "$49.99" in rendered
+          and "FAILED the rubric gate" in rendered
+          and "no apology" in rendered)
+
+    # The drafter writes words only; code saves through the tool.
+    saved_calls = []
+    real_tool = cg.agent.TOOL_FUNCS["create_draft_reply"]
+
+    def fake_save(ticket_ref=None, draft_text=None, revision_of=None):
+        saved_calls.append((ticket_ref, draft_text))
+        return json.dumps({"draft_id": "DRAFT-TEST1",
+                           "status": "awaiting human approval"})
+    cg.agent.TOOL_FUNCS["create_draft_reply"] = fake_save
+    try:
+        FAKE["text"] = "Sorry about the damage - your refund is " \
+                       "awaiting approval."
+        out = tg.drafter_agent(
+            {"ticket": "my ORD-3101 arrived damaged, money back",
+             "facts": {"ORD-3101": {"price": 49.99,
+                                    "status": "delivered"}},
+             "order_ids": ["ORD-3101"], "pending_id": "PEND-0099",
+             "draft_attempts": 0})
+        check("the drafter's text is saved by code, stamped as a job",
+              out["draft_text"].startswith("Sorry about the damage")
+              and out["draft_id"] == "DRAFT-TEST1"
+              and out["draft_attempts"] == 1
+              and out["draft_job"]["pending_id"] == "PEND-0099"
+              and len(saved_calls) == 1)
+
+        # Boundary: an empty reply is never saved; the attempt counts.
+        FAKE["text"] = "   "
+        out = tg.drafter_agent(
+            {"ticket": "where is ORD-1042?",
+             "facts": {"ORD-1042": {"price": 24.5}},
+             "order_ids": ["ORD-1042"], "draft_attempts": 1})
+        check("an empty reply saves nothing and still counts",
+              out["draft_text"] == "" and out["draft_id"] is None
+              and out["draft_attempts"] == 2 and len(saved_calls) == 1)
+    finally:
+        cg.agent.TOOL_FUNCS["create_draft_reply"] = real_tool
+
+    # Rung 4: the critic's verdict boundary.
+    v = tg._parse_critic_verdict('{"verdict": "pass"}')
+    check("a pass verdict crosses the boundary",
+          v == {"verdict": "pass", "reasons": [], "source": "agent"})
+
+    v = tg._parse_critic_verdict(
+        '{"verdict": "revise", "reasons": ["the draft says the '
+        'refund was issued; the record says it is awaiting approval"]}')
+    check("a revise verdict with a concrete reason crosses",
+          v is not None and v["verdict"] == "revise"
+          and len(v["reasons"]) == 1)
+
+    v = tg._parse_critic_verdict('{"verdict": "revise", "reasons": []}')
+    check("a revise verdict with no reasons does not cross",
+          v is None)
+
+    v = tg._parse_critic_verdict("the draft looks fine to me")
+    check("prose from the critic does not cross", v is None)
+
+    # The critic agent: pass leaves the fix-notes channel alone.
+    FAKE["text"] = '{"verdict": "pass"}'
+    out = tg.critic_agent({"ticket": "where is ORD-1042?",
+                           "draft_text": "On its way.",
+                           "facts": {"ORD-1042": {"price": 59.99}},
+                           "order_ids": ["ORD-1042"]})
+    check("a critic pass stamps the verdict, touches nothing else",
+          out["critic_verdicts"][-1]["verdict"] == "pass"
+          and out["critic_rejections"] == 0
+          and "rubric_fails" not in out)
+
+    # Revise: the reasons become the draft's fix notes, counted.
+    FAKE["text"] = ('{"verdict": "revise", "reasons": ["the draft '
+                    'promises delivery tomorrow; the record holds '
+                    'no such date"]}')
+    out = tg.critic_agent({"ticket": "where is ORD-1042?",
+                           "draft_text": "It arrives tomorrow.",
+                           "facts": {"ORD-1042": {"price": 59.99}},
+                           "order_ids": ["ORD-1042"]})
+    check("a critic revise hands its reasons to the drafter",
+          out["rubric_fails"] == ["the draft promises delivery "
+                                  "tomorrow; the record holds no "
+                                  "such date"]
+          and out["critic_rejections"] == 1)
+
+    # Unparseable: the code fallback is pass, stamped as such.
+    FAKE["text"] = "shrug"
+    out = tg.critic_agent({"ticket": "t", "draft_text": "d",
+                           "facts": {}, "order_ids": []})
+    check("an unparseable verdict falls back to pass, stamped",
+          out["critic_verdicts"][-1]["verdict"] == "pass"
+          and out["critic_verdicts"][-1]["source"] == "code_fallback")
+
+    # Routing: revise loops only inside the attempt budget.
+    check("revise with attempts left loops back to draft",
+          tg._route_after_critic(
+              {"critic_verdicts": [{"verdict": "revise"}],
+               "draft_attempts": 1}) == "draft")
+    check("revise at the budget limit goes to the rubric gate",
+          tg._route_after_critic(
+              {"critic_verdicts": [{"verdict": "revise"}],
+               "draft_attempts": 2}) == "rubric_gate")
+    check("pass goes to the rubric gate",
+          tg._route_after_critic(
+              {"critic_verdicts": [{"verdict": "pass"}],
+               "draft_attempts": 1}) == "rubric_gate")
+
+    # The invariant, as proven while the rung was wired (both
+    # checks green at build time, Dec 10, 2026): structurally, no
+    # edge ran from the critic to approval or finalize — the
+    # rubric gate was the only way on; and live, an always-revise
+    # critic consumed exactly the existing budget (two drafts,
+    # two rejections) and the run still reached the approval
+    # pause only through the rubric gate. Rung 4 did NOT ship
+    # (30/33 at pass^1, a 73% rejection rate, gs-29 busted by
+    # construction), so the shipped graph carries no critic node;
+    # the wiring checks retired with the unwiring, their evidence
+    # kept in the module docstring and Linear MEH-10. What stays
+    # checked here: the shipped shape itself.
+    graph_nodes = set(tg.build_team_graph().get_graph().nodes)
+    check("the shipped graph has no critic node (rung 4 kept out)",
+          "critic" not in graph_nodes
+          and "draft" in graph_nodes)
+
     # The graph compiles, and the counters are shared with v1.
     check("the team graph compiles", tg.build_team_graph() is not None)
     check("MODEL_CALLS is shared with the control graph",
