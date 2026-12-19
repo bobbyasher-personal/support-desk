@@ -24,7 +24,12 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from store import add_pending_action, find_refund_for_order, get_order
+from store import (
+    add_pending_action,
+    find_pending_refund,
+    find_refund_for_order,
+    get_order,
+)
 
 _ORDER_ID_SHAPE = re.compile(r"^ORD-\d+$")
 
@@ -83,6 +88,22 @@ def issue_refund(order_id=None, reason=None, preview=False) -> str:
                     "PREVIEW ONLY - nothing has changed: no refund, no pending "
                     "action. To proceed, call this tool again with preview=false "
                     "to submit the refund to the approval gate."
+                ),
+            }
+        )
+    waiting = find_pending_refund(oid)
+    if waiting is not None:
+        return json.dumps(
+            {
+                "pending_action_id": waiting["action_id"],
+                "status": waiting["status"],
+                "would_refund": would_refund,
+                "note": (
+                    "Already submitted: this order has a refund waiting at "
+                    f"the approval gate ({waiting['action_id']}). Returning "
+                    "that same pending action - no duplicate was created. "
+                    "The refund has NOT been issued; a human must approve "
+                    "the pending action first."
                 ),
             }
         )

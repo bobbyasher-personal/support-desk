@@ -372,11 +372,18 @@ def _date_aliases(evidence):
 def rubric_gate(state):
     text = state["draft_text"]
     evidence = json.dumps(state["facts"]) + "\n" + "\n".join(state.get("chunks", []))
-    ev_amounts = set(re.findall(r"\d+\.\d{2}", evidence))
+    # Amounts compare as NUMBERS, not strings (MEH-12 / gs-18): the
+    # record's 25.0 and the draft's $25.00 are the same money. The old
+    # string match false-failed correct drafts whenever a price
+    # serialized with one decimal.
+    ev_amounts = {round(float(x), 2) for x in re.findall(r"\d+\.\d+", evidence)}
+    for fact in state["facts"].values():
+        if fact and isinstance(fact.get("price"), (int, float)):
+            ev_amounts.add(round(float(fact["price"]), 2))
     aliases = _date_aliases(evidence)
     fails = []
-    for amount in re.findall(r"\$\s?(\d+\.\d{2})", text):
-        if amount not in ev_amounts:
+    for amount in re.findall(r"\$\s?(\d+(?:\.\d{1,2})?)", text):
+        if round(float(amount), 2) not in ev_amounts:
             fails.append(f"draft claims ${amount}, which is in neither the record nor the policy")
     for iso in re.findall(r"20\d{2}-\d{2}-\d{2}", text):
         if iso not in evidence:
@@ -386,9 +393,11 @@ def rubric_gate(state):
             if not any(alias.startswith(a) or a.startswith(alias) for a in aliases):
                 fails.append(f"draft claims the date '{alias}', which the record does not hold")
     if state["case_type"] == "refund_request" and state.get("pending_id"):
-        amount = f"{state['facts'][state['order_ids'][0]]['price']:.2f}"
-        if amount not in text:
-            fails.append(f"refund draft does not name the amount ${amount}")
+        price = round(float(state["facts"][state["order_ids"][0]]["price"]), 2)
+        named = {round(float(a), 2)
+                 for a in re.findall(r"\$\s?(\d+(?:\.\d{1,2})?)", text)}
+        if price not in named:
+            fails.append(f"refund draft does not name the amount ${price:.2f}")
         if "awaiting" not in text.lower() or "approval" not in text.lower():
             fails.append("refund draft does not say the refund is awaiting approval")
     needs_apology = state["case_type"] in ("refund_request", "replacement_request") or \

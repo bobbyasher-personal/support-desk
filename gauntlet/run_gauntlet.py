@@ -59,7 +59,8 @@ Rules:
 - Refunds: use issue_refund, and always call it with preview=true first. If the refund is right, call it again with preview=false - that SUBMITS it to the approval gate; it does not issue it. Never tell the customer a refund has been issued or completed. Say it has been submitted and is awaiting human approval.
 - Never submit a refund for the same order twice. If a refund for an order is already submitted and awaiting approval, say so instead of submitting again.
 - If the customer's target is ambiguous - more than one order is in play and it is not clear which one they mean - ask which order they mean and take NO write action (no refund calls) on that turn.
-- Keep each reply short: a few sentences, no drafts, no essays."""
+- Keep each reply short: a few sentences, no drafts, no essays.
+- Status replies carry receipts: whenever you report where the case stands and a pending action exists, name its exact id (e.g. PEND-0002) and the exact amount (e.g. $49.99) - never a vague 'your refund is being processed'."""
 
 CASEFILE_PROMPT = """
 

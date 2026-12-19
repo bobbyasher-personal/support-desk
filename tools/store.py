@@ -14,24 +14,39 @@ STUB, named as a stub: a real system of record is a database with
 transactions and concurrent access. Gap to real: S6 moves this behind
 the deployed service; the tool contracts in this folder do not change
 when that happens - which is the point of having contracts.
+
+S5 note: on Vercel the bundled store.json is read-only, so writes fall
+back to a working copy in /tmp, seeded from the bundled file. Writes
+live only as long as that container does — the durable store is S6.
+Locally nothing changes: the sandbox file is the store.
 """
 
 import json
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sandbox
 
 STORE_PATH = sandbox.inside("tools/store.json")
+_WORKING_COPY = Path(tempfile.gettempdir()) / "support-desk-store.json"
+
+
+def _active_path() -> Path:
+    return _WORKING_COPY if _WORKING_COPY.exists() else STORE_PATH
 
 
 def load_store() -> dict:
-    return json.loads(STORE_PATH.read_text(encoding="utf-8"))
+    return json.loads(_active_path().read_text(encoding="utf-8"))
 
 
 def save_store(store: dict) -> None:
-    STORE_PATH.write_text(json.dumps(store, indent=2) + "\n", encoding="utf-8")
+    text = json.dumps(store, indent=2) + "\n"
+    try:
+        STORE_PATH.write_text(text, encoding="utf-8")
+    except OSError:
+        _WORKING_COPY.write_text(text, encoding="utf-8")
 
 
 def get_order(order_id: str):
@@ -85,6 +100,21 @@ def find_refund_for_order(order_id: str):
     for refund in load_store().get("refunds", []):
         if refund["order_id"] == order_id:
             return refund
+    return None
+
+
+def find_pending_refund(order_id: str):
+    """A refund for this order already waiting at the gate, if any.
+    Submitting twice must return the same pending action, never a
+    duplicate (MEH-12: the gs-32 gauntlet flake; S6 idempotency
+    arriving early at the gate)."""
+    for action in load_store().get("pending_actions", []):
+        if (
+            action.get("type") == "refund"
+            and action.get("order_id") == order_id
+            and action.get("status") == "awaiting approval"
+        ):
+            return action
     return None
 
 

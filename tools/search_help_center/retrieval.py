@@ -165,22 +165,28 @@ def build_index():
     fingerprint = hashlib.sha256(
         "".join(c["searchable"] for c in chunks).encode("utf-8")
     ).hexdigest()[:12]
-    INDEX_PATH.write_text(
-        json.dumps(
-            {
-                "fingerprint": fingerprint,
-                "chunks": [
-                    {k: c[k] for k in ("chunk_id", "doc_id", "title", "section", "text")}
-                    for c in chunks
-                ],
-                "idf": idf,
-                "vectors": vectors,
-            },
-            indent=2,
+    # Best-effort artifact write: search runs on the in-memory index.
+    # On Vercel the filesystem is read-only (S5) — skip the artifact
+    # rather than fail the search.
+    try:
+        INDEX_PATH.write_text(
+            json.dumps(
+                {
+                    "fingerprint": fingerprint,
+                    "chunks": [
+                        {k: c[k] for k in ("chunk_id", "doc_id", "title", "section", "text")}
+                        for c in chunks
+                    ],
+                    "idf": idf,
+                    "vectors": vectors,
+                },
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
         )
-        + "\n",
-        encoding="utf-8",
-    )
+    except OSError:
+        pass
     return _index
 
 

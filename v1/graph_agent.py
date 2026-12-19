@@ -151,8 +151,37 @@ def agent_node(state):
         "tokens_case": state.get("tokens_case", 0) + i + o,
     }
     if texts and not any(b.get("type") == "tool_use" for b in reply["content"]):
-        out["reply"] = "\n".join(texts).strip()
+        out["reply"] = _with_receipts("\n".join(texts).strip(), state)
     return out
+
+
+def _with_receipts(reply_text, state):
+    """Receipts, not claims — enforced in code (MEH-12 / gs-32).
+
+    A status reply that omits a waiting pending action's id is a
+    vague status, however well the prompt asks. If job state holds
+    pending actions the reply doesn't name, append the receipt line
+    from the record: exact id, exact amount, awaiting approval."""
+    pending = (state.get("job") or {}).get("pending") or []
+    missing = [pid for pid in dict.fromkeys(pending) if pid not in reply_text]
+    if not missing:
+        return reply_text
+    sys.path.insert(0, str(ROOT / "tools"))
+    from store import get_pending_action
+
+    lines = []
+    for pid in missing:
+        record = get_pending_action(pid)
+        if record:
+            lines.append(
+                f"Receipt: refund of ${record['amount']:.2f} for "
+                f"{record['order_id']} is pending action {pid}, "
+                "awaiting human approval - not yet issued."
+            )
+    if not lines:
+        return reply_text
+    log(f"  [receipts · GATE] reply omitted {missing}; receipt appended in code")
+    return reply_text + "\n\n" + "\n".join(lines)
 
 
 def tools_node(state):

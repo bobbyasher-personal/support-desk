@@ -160,7 +160,11 @@ Rules:
   it to the approval gate; it does not issue it. Never tell the customer
   a refund has been issued or completed. Say it has been submitted and
   is awaiting human approval.
-- Once the draft is saved, stop and give a one-line summary of what you did."""
+- Once the draft is saved, stop and give a one-line summary of what you did.
+- Status replies carry receipts: whenever you report where a case stands
+  and a pending action exists, name its exact id (e.g. PEND-0002) and
+  the exact amount (e.g. $49.99) - never a vague 'your refund is being
+  processed'. Exact status means ids and amounts, every time."""
 
 # The reflection pass (B2): a second call whose only job is grading the
 # draft against this checklist. Same model, different hat - the seed of
