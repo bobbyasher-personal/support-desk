@@ -19,9 +19,21 @@ S5 note: on Vercel the bundled store.json is read-only, so writes fall
 back to a working copy in /tmp, seeded from the bundled file. Writes
 live only as long as that container does — the durable store is S6.
 Locally nothing changes: the sandbox file is the store.
+
+S6 note — the durable backend: when DATABASE_URL is set, the whole
+store dict lives as JSONB in a single-row Postgres table
+(support_desk_store, id=1; Neon free tier in production), seeded from
+the bundled store.json on first use. Honest stub, named: single-row
+JSONB is the durable version of the JSON file, not a real schema —
+table-per-entity with transactions and row-level concurrency is future
+work. What it buys today is that writes survive container restarts.
+When DATABASE_URL is unset, file behavior is byte-identical to before,
+/tmp fallback included. Connections are short-lived, one per
+load/save — serverless-friendly, no pooling assumptions.
 """
 
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -37,11 +49,66 @@ def _active_path() -> Path:
     return _WORKING_COPY if _WORKING_COPY.exists() else STORE_PATH
 
 
+def _database_url():
+    return os.environ.get("DATABASE_URL") or None
+
+
+def _connect(url: str):
+    """Connection factory — the one seam tests monkeypatch with a fake.
+    psycopg is imported lazily so the file backend needs no driver."""
+    import psycopg
+
+    return psycopg.connect(url)
+
+
+_CREATE_TABLE = (
+    "CREATE TABLE IF NOT EXISTS support_desk_store "
+    "(id int PRIMARY KEY, data jsonb NOT NULL)"
+)
+_SELECT = "SELECT data FROM support_desk_store WHERE id = 1"
+_UPSERT = (
+    "INSERT INTO support_desk_store (id, data) VALUES (1, %s::jsonb) "
+    "ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data"
+)
+
+
+def _load_from_db(url: str) -> dict:
+    with _connect(url) as conn:
+        with conn.cursor() as cur:
+            cur.execute(_CREATE_TABLE)
+            cur.execute(_SELECT)
+            row = cur.fetchone()
+            if row is not None:
+                data = row[0]
+                return data if isinstance(data, dict) else json.loads(data)
+            # First use: seed from the bundled file, then persist the
+            # seed so the next load reads the database, not the file.
+            seed = json.loads(STORE_PATH.read_text(encoding="utf-8"))
+            cur.execute(_UPSERT, (json.dumps(seed),))
+        conn.commit()
+        return seed
+
+
+def _save_to_db(url: str, store: dict) -> None:
+    with _connect(url) as conn:
+        with conn.cursor() as cur:
+            cur.execute(_CREATE_TABLE)
+            cur.execute(_UPSERT, (json.dumps(store),))
+        conn.commit()
+
+
 def load_store() -> dict:
+    url = _database_url()
+    if url:
+        return _load_from_db(url)
     return json.loads(_active_path().read_text(encoding="utf-8"))
 
 
 def save_store(store: dict) -> None:
+    url = _database_url()
+    if url:
+        _save_to_db(url, store)
+        return
     text = json.dumps(store, indent=2) + "\n"
     try:
         STORE_PATH.write_text(text, encoding="utf-8")
@@ -68,8 +135,41 @@ def search_articles(query: str):
     return [article for _, article in scored]
 
 
-def add_draft(ticket_ref: str, draft_text: str, revision_of=None) -> dict:
+# --- Idempotency keys (S6) --------------------------------------------------
+# Agents retry by design: a call times out, nobody knows whether it
+# landed, so the agent sends it again. The key is a stamp on the
+# REQUEST, not just the result: the first arrival does the work and
+# stores the outcome under the key; a repeat with the same key gets
+# that original outcome handed back and creates nothing. That is what
+# makes retrying safe instead of duplicating. The registry lives in
+# the store dict ("idempotency_keys": key -> {kind, record_id,
+# result}), so it survives restarts with everything else.
+
+
+def _idempotent_replay(store: dict, key):
+    """The stored outcome for a key we have seen, or None."""
+    if key is None:
+        return None
+    entry = store.get("idempotency_keys", {}).get(key)
+    return entry["result"] if entry else None
+
+
+def _remember_key(store: dict, key, kind: str, record_id: str, result: dict) -> None:
+    if key is None:
+        return
+    store.setdefault("idempotency_keys", {})[key] = {
+        "kind": kind,
+        "record_id": record_id,
+        "result": result,
+    }
+
+
+def add_draft(ticket_ref: str, draft_text: str, revision_of=None,
+              idempotency_key=None) -> dict:
     store = load_store()
+    replay = _idempotent_replay(store, idempotency_key)
+    if replay is not None:
+        return replay
     record = {
         "draft_id": f"DRAFT-{len(store['drafts']) + 1:04d}",
         "ticket_ref": ticket_ref,
@@ -78,6 +178,7 @@ def add_draft(ticket_ref: str, draft_text: str, revision_of=None) -> dict:
         "status": "awaiting human approval",
     }
     store["drafts"].append(record)
+    _remember_key(store, idempotency_key, "draft", record["draft_id"], record)
     save_store(store)
     return record
 
@@ -118,8 +219,11 @@ def find_pending_refund(order_id: str):
     return None
 
 
-def add_pending_action(action: dict) -> dict:
+def add_pending_action(action: dict, idempotency_key=None) -> dict:
     store = load_store()
+    replay = _idempotent_replay(store, idempotency_key)
+    if replay is not None:
+        return replay
     store.setdefault("pending_actions", [])
     record = {
         "action_id": f"PEND-{len(store['pending_actions']) + 1:04d}",
@@ -129,6 +233,8 @@ def add_pending_action(action: dict) -> dict:
         "refund_id": None,
     }
     store["pending_actions"].append(record)
+    _remember_key(store, idempotency_key, "pending_action",
+                  record["action_id"], record)
     save_store(store)
     return record
 

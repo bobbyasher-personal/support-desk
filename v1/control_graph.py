@@ -79,7 +79,10 @@ agent = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(agent)
 
 TRACE = []
-MODEL_CALLS = {"n": 0, "tokens": 0}
+# S6: input/output split added so the gateway can price a ticket
+# honestly (output tokens cost more). "tokens" stays the total every
+# existing reader expects.
+MODEL_CALLS = {"n": 0, "tokens": 0, "input_tokens": 0, "output_tokens": 0}
 
 # S2 — the flight recorder (v1/tracing.py). A driver sets TRACER before
 # invoking and every node, model call, and tool call leaves a span in
@@ -296,6 +299,8 @@ def _call(messages, system, tools=None):
                                   "gen_ai.usage.output_tokens": o})
     MODEL_CALLS["n"] += 1
     MODEL_CALLS["tokens"] += i + o
+    MODEL_CALLS["input_tokens"] += i
+    MODEL_CALLS["output_tokens"] += o
     return reply
 
 
