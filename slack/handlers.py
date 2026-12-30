@@ -207,7 +207,7 @@ async def app(scope, receive, send):
             break
     headers = {k.decode().lower(): v.decode()
                for k, v in scope["headers"]}
-    secret = os.environ.get("SLACK_SIGNING_SECRET")
+    secret = os.environ.get("SLACK_SIGNING_SECRET") or os.environ.get("SlACK_SIGNING_SECRET")  # alias: env key typo Dec 30, 2026
     if not secret:
         status, data = 503, {"ok": False,
                              "error": "Slack demo not configured: "
