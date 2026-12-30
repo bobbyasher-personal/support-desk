@@ -8,7 +8,11 @@ channel -> draft + Block Kit approval card (Approve / Edit / Decline)
 refused; the amount always comes from the record, never the button
 payload or the ticket text. `/ticket reset` reseeds.
 
-## Bobby's setup clicks (one time, ~10 min)
+## Status: LIVE Dec 30, 2026
+
+App **Support Desk Demo** installed in maison3r.slack.com, channel **#support-desk-demo** created, bot invited, endpoint deployed, signature gate live (unsigned request -> bad signature). Bobby verified live Dec 30, 2026: `/ticket reset`, `/ticket refund ORD-DEMO-1` approval card, Approve -> receipt, Approve again -> refused. Env vars set in Vercel support-desk Production (signing secret under `SlACK_SIGNING_SECRET` spelling; server reads both spellings). Exhaustive live test batch (38-test matrix in `../c2/DEMO_SCRIPT.md`) running, results pending; recorded demo scripted, not yet recorded.
+
+## Setup clicks (done Dec 30, 2026 — kept for rebuilds)
 
 1. Go to https://api.slack.com/apps -> **Create New App** -> **From an
    app manifest** -> pick your personal workspace -> paste
@@ -21,8 +25,7 @@ payload or the ticket text. `/ticket reset` reseeds.
    `SLACK_SIGNING_SECRET`. Never paste either into chat or the repo.
 5. Redeploy the support-desk project (env vars need a fresh deploy;
    the deploy bundle must include `slack/**` — vercel.json already
-   does; the local deploy script's include list needs `slack/*.py`
-   added before its next run).
+   does; the local deploy script's include list includes `slack/*.py` (added Dec 30, 2026)).
 6. In Slack, create channel **#support-desk-demo**, then
    `/invite @Support Desk Demo`.
 7. Optional pin: copy the channel ID (channel name -> About) into
