@@ -11,6 +11,12 @@ A multi-agent support system that takes a customer ticket from arrival to a reso
 https://github.com/user-attachments/assets/c1781254-812f-4b18-985b-8157d741925a
 
 
+## Try it live
+
+**[Open the demo console](https://support-desk-demo-bobbyasher-personals-projects.vercel.app)** — seeded fake tickets, full interaction: edit a draft, approve a refund on the controlled approval card, watch the receipt land, then approve again and watch the gate refuse. Writes go to a throwaway sandbox store that resets; the real system is untouched, and the demo holds no credentials to it. That's the product's whole thesis in one click: the agent proposes, code gates, the human decides, the receipt proves it.
+
+The operator console itself is sign-in gated (Vercel SSO, team-only) — the demo is the public face.
+
 ## The capabilities map
 
 ![The Capabilities Map — six capabilities, two loops](docs/capabilities-map.svg)
