@@ -63,6 +63,11 @@ class Poster:
             p["thread_ts"] = thread_ts
         return self._call("chat.postMessage", p)
 
+    def update(self, channel, ts, blks, text):
+        return self._call("chat.update",
+                          {"channel": channel, "ts": ts,
+                           "blocks": blks, "text": text})
+
     def open_modal(self, trigger_id, view):
         return self._call("views.open",
                           {"trigger_id": trigger_id, "view": view})
@@ -116,6 +121,13 @@ def handle_event(body, poster=None, st=None):
         return 200, {"ok": True, "ignored": "channel"}
     if not poster.configured:
         return 200, {"ok": False, "error": "not configured"}
+    # One @mention fires BOTH app_mention and message.channels.
+    # app_mention owns mentions; plain-message path skips them, and a
+    # durable channel+ts claim absorbs retries/duplicates either way.
+    if ev.get("type") == "message" and "<@" in (ev.get("text") or ""):
+        return 200, {"ok": True, "ignored": "mention via app_mention"}
+    if ev.get("ts") and not st.claim_event(f"{channel}:{ev['ts']}"):
+        return 200, {"ok": True, "ignored": "duplicate event"}
     try:
         _ticket_flow(ev.get("text", ""), channel, poster, st,
                      thread_ts=ev.get("ts"))
@@ -131,7 +143,14 @@ def handle_interaction(payload, poster=None, st=None):
     user = (payload.get("user") or {}).get("username") or \
         (payload.get("user") or {}).get("id", "operator")
     if payload.get("type") == "view_submission":
-        draft_id = (payload.get("view") or {}).get("private_metadata", "")
+        meta_raw = (payload.get("view") or {}).get("private_metadata", "")
+        try:
+            meta = json.loads(meta_raw)
+            if not isinstance(meta, dict):
+                meta = {"draft_id": meta_raw}
+        except json.JSONDecodeError:
+            meta = {"draft_id": meta_raw}
+        draft_id = meta.get("draft_id", "")
         vals = (payload.get("view") or {}).get("state", {}).get("values", {})
         text = vals.get("draft_block", {}).get("draft_text", {}) \
             .get("value", "")
@@ -140,11 +159,27 @@ def handle_interaction(payload, poster=None, st=None):
         except GateError as e:
             return 200, {"response_action": "errors",
                          "errors": {"draft_block": str(e)}}
-        if poster.configured and channel:
-            poster.post(channel, blocks.message_blocks(
+        chan = meta.get("channel") or channel
+        updated = False
+        if poster.configured and chan and meta.get("ts"):
+            card = st.card_for_draft(draft_id)
+            if card:
+                try:
+                    r = poster.update(
+                        chan, meta["ts"],
+                        blocks.approval_card(card["pending"],
+                                             card["draft"],
+                                             card["order"]),
+                        f"Approval needed: "
+                        f"{card['pending']['action_id']}")
+                    updated = bool(r and r.get("ok"))
+                except Exception:
+                    updated = False
+        if poster.configured and chan and not updated:
+            poster.post(chan, blocks.message_blocks(
                 f"Draft {d['draft_id']} updated:\n{d['text']}"),
                 "Draft updated")
-        return 200, {}
+        return 200, {"ok": True, "card_updated": updated}
     actions = payload.get("actions") or []
     if not actions:
         return 200, {"ok": True}
@@ -185,7 +220,10 @@ def handle_interaction(payload, poster=None, st=None):
                       if d["draft_id"] == data.get("draft_id")), None)
         if draft and poster.configured and payload.get("trigger_id"):
             poster.open_modal(payload["trigger_id"],
-                              blocks.edit_modal(draft))
+                              blocks.edit_modal(
+                                  draft, channel,
+                                  (payload.get("message") or {})
+                                  .get("ts", "")))
             return 200, {"ok": True, "modal": True}
         # Named stub fallback: no trigger/token -> instructions.
         if poster.configured:

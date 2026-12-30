@@ -24,10 +24,19 @@ class FakePoster:
     def __init__(self):
         self.posts = []
         self.modals = []
+        self.updates = []
+        self.fail_update = False
 
     def post(self, channel, blks, text, thread_ts=None):
         self.posts.append({"channel": channel, "blocks": blks,
                            "text": text, "thread_ts": thread_ts})
+        return {"ok": True}
+
+    def update(self, channel, ts, blks, text):
+        if self.fail_update:
+            return {"ok": False, "error": "cant_update_message"}
+        self.updates.append({"channel": channel, "ts": ts,
+                             "blocks": blks, "text": text})
         return {"ok": True}
 
     def open_modal(self, trigger_id, view):
@@ -127,6 +136,74 @@ handlers.handle_command({"channel_id": "C1", "text": "reset"},
 snap = st.snapshot()
 check("reset reseeds", len(snap["pending_actions"]) == 2
       and len(snap["refunds"]) == 0)
+
+
+# --- regression Dec 30, 2026 live bugs ---
+st2, fp2 = DemoStore(database_url=""), FakePoster()
+# 1 unknown / no / two order IDs: explicit, nothing created
+_, ru = handlers.handle_command(
+    {"channel_id": "C1", "text": "refund ORD-UNKNOWN-9"},
+    poster=fp2, st=st2)
+check("unknown order named", "ORD-UNKNOWN-9" in ru["text"]
+      and "nothing created" in ru["text"])
+check("unknown order no card/pending", len(fp2.posts) == 0
+      and len(st2.snapshot()["pending_actions"]) == 2)
+_, rn2 = handlers.handle_command(
+    {"channel_id": "C1", "text": "refund please"}, poster=fp2, st=st2)
+check("no order id explicit", "no order ID" in rn2["text"]
+      and len(st2.snapshot()["pending_actions"]) == 2)
+_, rt = handlers.handle_command(
+    {"channel_id": "C1", "text": "refund ORD-DEMO-1 and ORD-DEMO-2"},
+    poster=fp2, st=st2)
+check("two order ids explicit", "multiple order IDs" in rt["text"]
+      and len(st2.snapshot()["pending_actions"]) == 2)
+handlers.handle_command(
+    {"channel_id": "C1", "text": "refund ORD-DEMO-1 ORD-DEMO-1"},
+    poster=fp2, st=st2)
+check("same id twice ok", len(st2.snapshot()["pending_actions"]) == 3)
+# 2 mention dedupe: app_mention + message.channels = one card
+st3, fp3 = DemoStore(database_url=""), FakePoster()
+mention = {"event": {"type": "app_mention", "channel": "C1",
+                     "text": "<@U1> refund ORD-DEMO-3", "ts": "9.9"}}
+msg = {"event": {"type": "message", "channel": "C1",
+                 "text": "<@U1> refund ORD-DEMO-3", "ts": "9.9"}}
+handlers.handle_event(mention, poster=fp3, st=st3)
+handlers.handle_event(msg, poster=fp3, st=st3)
+handlers.handle_event(mention, poster=fp3, st=st3)  # retry
+check("mention one card only", len(fp3.posts) == 1
+      and len(st3.snapshot()["pending_actions"]) == 3)
+# 3 edit refreshes card via chat.update; failure falls back to post
+st4, fp4 = DemoStore(database_url=""), FakePoster()
+handlers.handle_command({"channel_id": "C1", "text": "refund ORD-DEMO-1"},
+                        poster=fp4, st=st4)
+pend = st4.snapshot()["pending_actions"][-1]
+draft = st4.snapshot()["drafts"][-1]
+ed4 = {"channel": {"id": "C1"}, "user": {"username": "bobby"},
+       "trigger_id": "T9", "message": {"ts": "111.222"},
+       "actions": [{"action_id": "sd_edit", "value": json.dumps(
+           {"action_id": pend["action_id"],
+            "draft_id": draft["draft_id"], "amount": pend["amount"]})}]}
+handlers.handle_interaction(ed4, poster=fp4, st=st4)
+meta = json.loads(fp4.modals[-1]["private_metadata"])
+check("modal carries channel+ts", meta["channel"] == "C1"
+      and meta["ts"] == "111.222")
+sub4 = {"type": "view_submission", "user": {"username": "bobby"},
+        "view": {"private_metadata": fp4.modals[-1]["private_metadata"],
+                 "state": {"values": {"draft_block": {"draft_text": {
+                     "value": "Edited on the card itself."}}}}}}
+_, rsub = handlers.handle_interaction(sub4, poster=fp4, st=st4)
+check("edit updates card", rsub.get("card_updated")
+      and len(fp4.updates) == 1 and fp4.updates[0]["ts"] == "111.222"
+      and "Edited on the card itself."
+      in json.dumps(fp4.updates[0]["blocks"]))
+fp4.fail_update = True
+posts_before = len(fp4.posts)
+sub4["view"]["state"]["values"]["draft_block"]["draft_text"]["value"] = \
+    "Second edit, update fails."
+_, rsub2 = handlers.handle_interaction(sub4, poster=fp4, st=st4)
+check("edit fallback post", not rsub2.get("card_updated")
+      and len(fp4.posts) == posts_before + 1
+      and "Second edit" in json.dumps(fp4.posts[-1]["blocks"]))
 
 # not-configured path
 class NoPoster:

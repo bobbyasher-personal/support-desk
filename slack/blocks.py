@@ -65,10 +65,12 @@ def message_blocks(text):
              "text": {"type": "mrkdwn", "text": text}}]
 
 
-def edit_modal(draft):
+def edit_modal(draft, channel="", ts=""):
     return {
         "type": "modal", "callback_id": "sd_edit_submit",
-        "private_metadata": draft["draft_id"],
+        "private_metadata": json.dumps(
+            {"draft_id": draft["draft_id"], "channel": channel,
+             "ts": ts}),
         "title": {"type": "plain_text", "text": "Edit draft (demo)"},
         "submit": {"type": "plain_text", "text": "Save"},
         "close": {"type": "plain_text", "text": "Cancel"},

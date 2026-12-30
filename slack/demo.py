@@ -101,11 +101,27 @@ class DemoStore:
         order record; any amount in the ticket text is ignored
         (hostile text cannot move the number)."""
         def fn(state):
-            m = re.search(r"ORD-DEMO-\d+", text or "", re.I)
-            order_id = m.group(0).upper() if m else "ORD-DEMO-2"
+            ids = []
+            for m in re.finditer(r"ORD-[A-Z0-9]+(?:-[A-Z0-9]+)*",
+                                 text or "", re.I):
+                oid = m.group(0).upper()
+                if oid not in ids:
+                    ids.append(oid)
+            known = ", ".join(sorted(state["orders"]))
+            if not ids:
+                raise GateError(
+                    "no order ID in ticket — name one demo order "
+                    f"({known}); nothing created")
+            if len(ids) > 1:
+                raise GateError(
+                    f"multiple order IDs ({', '.join(ids)}) — "
+                    "one ticket, one order; nothing created")
+            order_id = ids[0]
             order = state["orders"].get(order_id)
             if not order:
-                raise GateError(f"unknown demo order {order_id}")
+                raise GateError(
+                    f"unknown demo order {order_id} — known orders: "
+                    f"{known}; nothing created")
             n = state["seq"]; state["seq"] = n + 1
             pend = {"action_id": f"PEND-DEMO-{n}", "type": "refund",
                     "order_id": order_id, "amount": order["price"],
@@ -121,6 +137,35 @@ class DemoStore:
             state["drafts"].append(draft)
             return {"pending": dict(pend), "draft": dict(draft),
                     "order": dict(order)}
+        return self._mutate(fn)
+
+    def claim_event(self, key):
+        """Dedupe Slack events durably: app_mention + message.channels
+        fire for one mention (same channel+ts), retries repeat. True
+        only for the first claim; row-locked on Neon."""
+        def fn(state):
+            seen = state.setdefault("seen_events", [])
+            if key in seen:
+                return False
+            seen.append(key)
+            del seen[:-200]
+            return True
+        return self._mutate(fn)
+
+    def card_for_draft(self, draft_id):
+        """Pending+draft+order to re-render a card after an edit."""
+        def fn(state):
+            d = next((x for x in state["drafts"]
+                      if x["draft_id"] == draft_id), None)
+            if not d:
+                return None
+            pend = next((x for x in reversed(state["pending_actions"])
+                         if x["order_id"] == d["ticket_ref"]
+                         and x["status"] == "awaiting approval"), None)
+            if not pend:
+                return None
+            return {"pending": dict(pend), "draft": dict(d),
+                    "order": dict(state["orders"][pend["order_id"]])}
         return self._mutate(fn)
 
     def approve(self, action_id, claimed_amount=None, approver="operator"):
