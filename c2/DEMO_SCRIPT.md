@@ -15,8 +15,8 @@ Status honesty (do not paper over on camera or in captions):
   receipt — is the real mechanism.
 - End-card stats are the real C1 numbers (`c1/REPORT.md`).
 - Recording happens only after the pre-recording test matrix at the
-  bottom passes live. As of writing, Slack secrets are not yet in
-  Vercel and **no matrix row has been run live**.
+  bottom passes live. Slack is live Dec 30, 2026; intent retest
+  9/9 PASS, recording still pending.
 
 ## Seeded data used on camera (verified from `slack/demo.py` seed())
 
@@ -151,12 +151,11 @@ unknown/missing/two IDs blocked; angry/Spanish/emoji/long inputs
 handled; no crashes/duplicates); gap = intent routing — any known
 order became a generic refund card, late/cancel/address misrouted
 to refunds, repeat-refund wording unflagged. **Intent routing
-fixed in code Dec 30, 2026, live retest pending** (card intents
+LIVE Dec 30, 2026, retest 9/9 PASS** (card intents
 tailored; late/cancel/address/account escalate with no card;
 mixed intent escalates; repeat warning + already-refunded block).
 Offline suite `slack/test_slack.py` 50/50 incl. 15-type
-regressions. Remaining rows not yet run live. Recording is
-blocked until every P0 row passes, including the intent retest.
+regressions. Intent retest evidence Dec 30: late/cancel/address (address not echoed)/account/mixed escalations no card; double-charge tailored $59.99; damaged tailored $44.99 approve receipt REF-DEMO-1; repeat refund blocked already-refunded; reset clean. Remaining non-intent rows not yet run live. Recording still pending; blocked until every P0 row passes.
 
 ## A. Happy path & gate (P0)
 
