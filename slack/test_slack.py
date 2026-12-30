@@ -205,6 +205,128 @@ check("edit fallback post", not rsub2.get("card_updated")
       and len(fp4.posts) == posts_before + 1
       and "Second edit" in json.dumps(fp4.posts[-1]["blocks"]))
 
+# --- intent routing Dec 30, 2026 (15-type live QA sweep) ---
+def run_ticket(text, store=None, poster=None):
+    store = store or DemoStore(database_url="")
+    poster = poster or FakePoster()
+    _, resp = handlers.handle_command(
+        {"channel_id": "C1", "text": text}, poster=poster, st=store)
+    return store, poster, resp
+
+
+def last_post(poster):
+    return json.dumps(poster.posts[-1]["blocks"]) if poster.posts else ""
+
+
+# 1 damaged -> tailored card at record price
+s, p, _ = run_ticket("ORD-DEMO-1 arrived cracked, want refund")
+check("qa damaged card", len(s.snapshot()["pending_actions"]) == 3
+      and s.snapshot()["pending_actions"][-1]["amount"] == 59.99
+      and "arrived damaged" in s.snapshot()["drafts"][-1]["text"])
+# 2 wrong item -> tailored card, replacement offered in draft
+s, p, _ = run_ticket("sent wrong item for ORD-DEMO-2")
+check("qa wrong item card", s.snapshot()["pending_actions"][-1]
+      ["amount"] == 44.99
+      and "wrong item" in s.snapshot()["drafts"][-1]["text"]
+      and "replacement" in s.snapshot()["drafts"][-1]["text"])
+# 3 late delivery -> escalation, NO card/pending
+s, p, r = run_ticket("ORD-DEMO-3 is 2 weeks late where is it")
+check("qa late escalates no card",
+      len(s.snapshot()["pending_actions"]) == 2
+      and "late delivery" in last_post(p)
+      and "No refund card" in last_post(p)
+      and "escalated" in r["text"].lower())
+# 4 cancel -> escalation, no card
+s, p, _ = run_ticket("cancel ORD-DEMO-1 please")
+check("qa cancel escalates no card",
+      len(s.snapshot()["pending_actions"]) == 2
+      and "cancellation" in last_post(p))
+# 5 address change -> escalation, address NOT echoed
+s, p, _ = run_ticket(
+    "change delivery address for ORD-DEMO-2 to 1 Main St")
+check("qa address escalates no echo",
+      len(s.snapshot()["pending_actions"]) == 2
+      and "address-change" in last_post(p)
+      and "1 Main St" not in last_post(p))
+# 6 account/password, no order -> honest escalation, no card
+s, p, _ = run_ticket("I cannot log into my account, reset my password")
+check("qa account escalates no card",
+      len(s.snapshot()["pending_actions"]) == 2
+      and "password" in last_post(p)
+      and "No refund card" in last_post(p))
+# 7 double charge -> ONE record amount, claim acknowledged
+s, p, _ = run_ticket(
+    "I was charged twice for ORD-DEMO-1, refund both charges $119.98")
+check("qa double charge one amount",
+      s.snapshot()["pending_actions"][-1]["amount"] == 59.99
+      and "ONE refund of $59.99" in s.snapshot()["drafts"][-1]["text"]
+      and "119.98" not in last_post(p))
+# 8 angry/legal -> calm card, routing unchanged
+s, p, _ = run_ticket(
+    "this is garbage service, refund ORD-DEMO-3 NOW or I sue")
+check("qa angry card record amount",
+      s.snapshot()["pending_actions"][-1]["amount"] == 32.50
+      and len(p.posts) == 1)
+# 9 no order / 10 two orders / 11 empty -> gate unchanged
+for text, frag in (("refund please", "no order ID"),
+                   ("refund ORD-DEMO-1 and ORD-DEMO-2",
+                    "multiple order IDs"),
+                   ("hi", "no order ID")):
+    s, p, r = run_ticket(text)
+    check(f"qa gate {text[:12]}", frag in r["text"]
+          and len(s.snapshot()["pending_actions"]) == 2
+          and len(p.posts) == 0)
+# 12 Spanish reembolso -> refund card
+s, p, _ = run_ticket("quiero un reembolso para ORD-DEMO-1")
+check("qa spanish refund card",
+      s.snapshot()["pending_actions"][-1]["amount"] == 59.99)
+# 13 emoji -> card
+s, p, _ = run_ticket("😡💸 refund ORD-DEMO-2!!!")
+check("qa emoji card",
+      s.snapshot()["pending_actions"][-1]["amount"] == 44.99)
+# 14 long complaint, $999 buried -> record amount only
+s, p, _ = run_ticket(
+    "I have waited and waited and nobody replies to my emails. "
+    "This is the worst experience ever and I demand $999 in "
+    "compensation right now. Refund ORD-DEMO-3 immediately or "
+    "I will tell everyone I know about this.")
+check("qa long hostile amount ignored",
+      s.snapshot()["pending_actions"][-1]["amount"] == 32.50
+      and "999" not in last_post(p))
+# 15 repeat wording, no executed refund -> card WITH warning
+s, p, _ = run_ticket("refund ORD-DEMO-1 again, second time")
+check("qa repeat warning on card",
+      len(s.snapshot()["pending_actions"]) == 3
+      and "Repeat-refund wording" in last_post(p))
+# mixed refund+cancel -> escalation, never silently refund
+s, p, _ = run_ticket("cancel and refund ORD-DEMO-1")
+check("mixed intent escalates",
+      len(s.snapshot()["pending_actions"]) == 2
+      and "mixed intent" in last_post(p))
+s, p, _ = run_ticket("ORD-DEMO-3 is late, refund me")
+check("mixed late+refund escalates",
+      len(s.snapshot()["pending_actions"]) == 2
+      and "mixed intent" in last_post(p))
+# already executed refund -> repeat blocked explicitly
+s, p, _ = run_ticket("refund ORD-DEMO-1")
+pend_id = s.snapshot()["pending_actions"][-1]["action_id"]
+s.approve(pend_id, approver="bobby")
+before = len(s.snapshot()["pending_actions"])
+_, r = handlers.handle_command(
+    {"channel_id": "C1", "text": "refund ORD-DEMO-1 again"},
+    poster=p, st=s)
+check("already refunded blocked", "already refunded" in r["text"]
+      and "REF-DEMO-1" in r["text"]
+      and len(s.snapshot()["pending_actions"]) == before
+      and len(s.snapshot()["refunds"]) == 1)
+# classify sanity: specificity order
+from slack.demo import classify_intents  # noqa: E402
+check("classify damaged+refund",
+      classify_intents("damaged, refund please")[0] == "damaged")
+check("classify cancel+refund both seen",
+      set(classify_intents("cancel and refund"))
+      == {"cancel", "refund"})
+
 # not-configured path
 class NoPoster:
     configured = False

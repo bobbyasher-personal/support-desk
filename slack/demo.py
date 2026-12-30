@@ -18,6 +18,112 @@ class GateError(Exception):
     pass
 
 
+# --- Intent routing (deterministic demo logic, named stub vs the
+# real agent graph). Card intents create a pending + tailored draft;
+# non-refund intents escalate to an operator with NO card/pending.
+# Keyword order matters: non-refund intents are checked alongside
+# refund-family ones, and a ticket carrying BOTH escalates as
+# mixed-intent rather than silently refunding ("cancel and refund").
+CARD_INTENTS = ("double_charge", "wrong_item", "damaged", "refund")
+ESCALATE_INTENTS = ("account", "address_change", "cancel",
+                    "late_delivery")
+
+_INTENT_KEYWORDS = {
+    "double_charge": ("charged twice", "double charge",
+                      "double-charged", "duplicate charge",
+                      "charged two times", "charged 2 times",
+                      "both charges", "two charges"),
+    "wrong_item": ("wrong item", "wrong product", "sent wrong",
+                   "incorrect item", "not what i ordered",
+                   "wrong thing"),
+    "damaged": ("damaged", "cracked", "broken", "faulty",
+                "defective", "shattered", "arrived damaged"),
+    "refund": ("refund", "reembolso", "money back", "reimburse",
+               "reimbursement"),
+    "account": ("password", "log in", "login", "sign in",
+                "locked out", "account access", "my account"),
+    "address_change": ("address", "deliver to", "ship to",
+                       "shipping address"),
+    "cancel": ("cancel", "cancellation", "cancelar"),
+    "late_delivery": ("late", "delayed", "delay", "where is",
+                      "tracking", "not arrived", "hasn't arrived",
+                      "hasnt arrived", "still waiting",
+                      "delivery status"),
+}
+
+_REPEAT_WORDS = ("again", "second time", "already refunded",
+                 "refunded already", "another refund",
+                 "repeat refund")
+
+
+def classify_intents(text):
+    """All intents whose keywords appear, card family first by
+    specificity (double_charge > wrong_item > damaged > refund)."""
+    low = (text or "").lower()
+    found = []
+    for name in CARD_INTENTS + ESCALATE_INTENTS:
+        for k in _INTENT_KEYWORDS[name]:
+            if re.search(r"\b" + re.escape(k) + r"\b", low):
+                found.append(name)
+                break
+    return found
+
+
+def _draft_text(intent, order_id, order):
+    price = f"${order['price']:.2f}"
+    item = order["item"]
+    if intent == "damaged":
+        return (f"Sorry your {item} arrived damaged. We've prepared "
+                f"a refund of {price} to your original payment "
+                f"method, pending approval. (demo draft)")
+    if intent == "wrong_item":
+        return (f"Sorry we sent the wrong item on {order_id}. We've "
+                f"prepared a refund of {price} to your original "
+                f"payment method, pending approval — if you'd "
+                f"prefer a replacement instead, reply and a human "
+                f"will arrange it. (demo draft)")
+    if intent == "double_charge":
+        return (f"Sorry about the duplicate-charge claim on "
+                f"{order_id}. We've prepared ONE refund of {price} "
+                f"(the record amount) to your original payment "
+                f"method, pending human review of both charges — "
+                f"we never refund both automatically. (demo draft)")
+    return (f"Sorry about the trouble with your {item}. We've "
+            f"prepared a refund of {price} to your original payment "
+            f"method, pending approval. (demo draft)")
+
+
+def _escalation(intent, order_id, order):
+    """Honest operator escalation; demo systems not wired are named.
+    Ticket text (e.g. a new address) is never echoed back."""
+    if intent == "late_delivery":
+        return (f"Escalated to operator — late delivery on "
+                f"{order_id} (record status: {order['status']}). "
+                f"The demo has no live tracking wired; a human "
+                f"would check the carrier and update the customer. "
+                f"No refund card created.")
+    if intent == "cancel":
+        return (f"Escalated to operator — cancellation request for "
+                f"{order_id}. The demo has no cancellation system "
+                f"wired; a human would check whether the order can "
+                f"still be cancelled before promising anything. "
+                f"No refund card created.")
+    if intent == "address_change":
+        return (f"Escalated to operator — address-change request "
+                f"for {order_id}. The demo has no address-change "
+                f"system wired; a human would verify identity and "
+                f"update the delivery address. The address from "
+                f"the ticket is not echoed here. "
+                f"No refund card created.")
+    if intent == "account":
+        return ("Escalated to operator — account/password help. "
+                "The demo cannot reset passwords or access "
+                "accounts; a human would verify identity and send "
+                "a secure reset link. Never share a password in "
+                "this channel. No refund card created.")
+    raise AssertionError(intent)
+
+
 def seed():
     return {
         "orders": {
@@ -97,16 +203,31 @@ class DemoStore:
         return self._mutate(fn)
 
     def create_ticket(self, text):
-        """Ticket -> pending + draft. Amount ALWAYS from the seeded
-        order record; any amount in the ticket text is ignored
-        (hostile text cannot move the number)."""
+        """Ticket -> routed by intent. Card intents (refund /
+        damaged / wrong_item / double_charge) -> pending + tailored
+        draft, amount ALWAYS from the seeded order record (hostile
+        amounts in ticket text are ignored). Non-refund intents
+        (late_delivery / cancel / address_change / account) and
+        mixed card+non-refund tickets -> operator escalation, NO
+        pending/draft created. Unknown/missing/multiple order IDs
+        keep the explicit gate errors (account help needs no order).
+        """
         def fn(state):
+            intents = classify_intents(text)
+            card = [i for i in intents if i in CARD_INTENTS]
+            esc = [i for i in intents if i in ESCALATE_INTENTS]
             ids = []
             for m in re.finditer(r"ORD-[A-Z0-9]+(?:-[A-Z0-9]+)*",
                                  text or "", re.I):
                 oid = m.group(0).upper()
                 if oid not in ids:
                     ids.append(oid)
+            # Account help needs no order; everything else keeps the
+            # order-ID gate exactly as before.
+            if esc == ["account"] and not card and len(ids) <= 1:
+                return {"intent": "account",
+                        "escalation": _escalation("account", None, None),
+                        "order": None}
             known = ", ".join(sorted(state["orders"]))
             if not ids:
                 raise GateError(
@@ -122,21 +243,49 @@ class DemoStore:
                 raise GateError(
                     f"unknown demo order {order_id} — known orders: "
                     f"{known}; nothing created")
+            if card and esc:
+                return {"intent": "mixed",
+                        "escalation": (
+                            f"Escalated to operator — mixed intent on "
+                            f"{order_id} ({', '.join(intents)}). A "
+                            f"ticket asking for both a refund-family "
+                            f"action and "
+                            f"{'/'.join(esc)} is never auto-refunded; "
+                            f"a human sorts out which remedy applies. "
+                            f"No refund card created."),
+                        "order": dict(order)}
+            if esc:
+                return {"intent": esc[0],
+                        "escalation": _escalation(esc[0], order_id,
+                                                   order),
+                        "order": dict(order)}
+            intent = card[0] if card else "refund"  # demo default
+            prior = next((r for r in state["refunds"]
+                          if r["order_id"] == order_id), None)
+            if prior:
+                raise GateError(
+                    f"{order_id} already refunded "
+                    f"({prior['refund_id']}, "
+                    f"${prior['amount']:.2f}) — repeat refund "
+                    f"blocked; nothing created")
             n = state["seq"]; state["seq"] = n + 1
             pend = {"action_id": f"PEND-DEMO-{n}", "type": "refund",
                     "order_id": order_id, "amount": order["price"],
-                    "status": "awaiting approval"}
-            draft = {"draft_id": f"DRAFT-DEMO-{n}", "ticket_ref": order_id,
-                     "text": (f"Sorry about the trouble with your "
-                              f"{order['item']}. We've prepared a refund "
-                              f"of ${order['price']:.2f} to your original "
-                              f"payment method, pending approval. "
-                              f"(demo draft)"),
+                    "status": "awaiting approval", "intent": intent}
+            low = (text or "").lower()
+            if any(w in low for w in _REPEAT_WORDS):
+                pend["warning"] = (
+                    "Repeat-refund wording in ticket — no executed "
+                    f"refund on record for {order_id}; operator "
+                    "check before approving.")
+            draft = {"draft_id": f"DRAFT-DEMO-{n}",
+                     "ticket_ref": order_id,
+                     "text": _draft_text(intent, order_id, order),
                      "status": "awaiting human approval"}
             state["pending_actions"].append(pend)
             state["drafts"].append(draft)
-            return {"pending": dict(pend), "draft": dict(draft),
-                    "order": dict(order)}
+            return {"intent": intent, "pending": dict(pend),
+                    "draft": dict(draft), "order": dict(order)}
         return self._mutate(fn)
 
     def claim_event(self, key):

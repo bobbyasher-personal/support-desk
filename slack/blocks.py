@@ -30,6 +30,10 @@ def approval_card(pending, draft, order):
         ]},
         {"type": "section",
          "text": {"type": "mrkdwn", "text": f"*Draft reply*\n{draft['text']}"}},
+        *([{"type": "section",
+            "text": {"type": "mrkdwn",
+                     "text": f":warning: *{pending['warning']}*"}}]
+          if pending.get("warning") else []),
         {"type": "actions", "elements": [
             _btn("Approve refund", "sd_approve", payload, "primary"),
             _btn("Edit draft", "sd_edit", payload),

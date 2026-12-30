@@ -81,10 +81,15 @@ def _ticket_flow(text, channel, poster, st, thread_ts=None):
             "Demo reset", thread_ts)
         return {"ok": True, "reset": True}
     made = st.create_ticket(text)
+    if made.get("escalation"):
+        poster.post(channel, blocks.message_blocks(made["escalation"]),
+                    f"Escalated: {made['intent']}", thread_ts)
+        return {"ok": True, "escalated": made["intent"]}
     poster.post(channel, blocks.approval_card(
         made["pending"], made["draft"], made["order"]),
         f"Approval needed: {made['pending']['action_id']}", thread_ts)
-    return {"ok": True, "pending": made["pending"]["action_id"]}
+    return {"ok": True, "pending": made["pending"]["action_id"],
+            "intent": made["intent"]}
 
 
 def handle_command(form, poster=None, st=None):
@@ -99,11 +104,17 @@ def handle_command(form, poster=None, st=None):
         return 200, {"response_type": "ephemeral",
                      "text": "Use the dedicated demo channel for /ticket."}
     try:
-        _ticket_flow(form.get("text", ""), channel, poster, st)
+        result = _ticket_flow(form.get("text", ""), channel, poster, st)
     except GateError as e:
         return 200, {"response_type": "ephemeral", "text": f"Gate: {e}"}
-    return 200, {"response_type": "ephemeral",
-                 "text": "Ticket worked — approval card posted."}
+    if result.get("reset"):
+        text = "Demo sandbox reset."
+    elif result.get("escalated"):
+        text = (f"Escalated to operator ({result['escalated']}) — "
+                f"no refund card created.")
+    else:
+        text = "Ticket worked — approval card posted."
+    return 200, {"response_type": "ephemeral", "text": text}
 
 
 def handle_event(body, poster=None, st=None):
