@@ -15,6 +15,8 @@ https://github.com/user-attachments/assets/c1781254-812f-4b18-985b-8157d741925a
 
 **[Open the demo console](https://support-desk-demo-bobbyasher-personals-projects.vercel.app)** — seeded fake tickets, full interaction: edit a draft, approve a refund on the controlled approval card, watch the receipt land, then approve again and watch the gate refuse. Writes go to a throwaway sandbox store that resets; the real system is untouched, and the demo holds no credentials to it. That's the product's whole thesis in one click: the agent proposes, code gates, the human decides, the receipt proves it.
 
+**Slack demo surface (built Dec 30, 2026, setup pending):** the same gate in Slack — `/ticket` or @mention -> Block Kit approval card (Approve/Edit/Decline) -> receipt in thread, demo data only in its own store. Code + app manifest in `slack/`; goes live after the owner creates the Slack app from the manifest and sets `SLACK_BOT_TOKEN`/`SLACK_SIGNING_SECRET` in Vercel (steps in `slack/README.md`). Not live yet.
+
 The operator console itself is sign-in gated (Vercel SSO, team-only) — the demo is the public face.
 
 ## The capabilities map

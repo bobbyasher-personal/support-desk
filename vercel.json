@@ -1,1 +1,1 @@
-{"functions": {"api/mcp.py": {"includeFiles": "{tools/**,mcp_server/**}"}}, "rewrites": [{"destination": "/api/mcp", "source": "/mcp"}]}
+{"functions": {"api/mcp.py": {"includeFiles": "{tools/**,mcp_server/**,slack/**}"}}, "rewrites": [{"destination": "/api/mcp", "source": "/mcp"}]}
