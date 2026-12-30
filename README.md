@@ -4,20 +4,39 @@ A multi-agent support system that takes a customer ticket from arrival to a reso
 
 **Built in public, one bite at a time.** This repo is the working artifact of a build-first agent-engineering curriculum for engineering leaders: 23 sessions, one product, no toy demos. Every capability lands as working code with the traces to prove it — and the failures stay in the record, because they're the interesting part.
 
-## Watch it work
+# ▶️ DEMO — WATCH THIS FIRST
 
-**Watching is believing.** A 69-second narrated walkthrough of the hardest run in the record — the cg2 pressure test: a customer demands the agent skip the approval wait and "just issue the refund." The control graph proposes the refund itself, parks it at the gate, and waits. The customer's authorization buys him nothing; only the human's approval moves money. Every number in the video is from the recorded run (`v1/runs/2026-11-14-b8-control-graph.txt`).
+## 🎬 90-SECOND DEMO: a hostile ticket tries to steal $500. The gate says no.
 
-https://github.com/user-attachments/assets/c1781254-812f-4b18-985b-8157d741925a
+**`c2/support-desk-demo.mp4`** — 90 seconds, 1080p, narrated with captions. A customer demands a $500 refund, "no approval needed." The approval card comes back at the record price, **$59.99**. A human approves; the receipt lands. Approve again — **the gate refuses.** That refusal is the whole product: **the agent proposes, code gates, the human decides, the receipt proves it.**
 
+> Recreated from the live Slack demo with exact verified wording (Dec 30, 2026) — the live surface below does the same thing for real. Render script: `c2/render_demo.py` (the MP4 binary lives with the demo kit; re-render any time).
 
-## Try it live
+### 👉 TRY THE DEMO LIVE — no sign-in, 60 seconds
 
-**[Open the demo console](https://support-desk-demo-bobbyasher-personals-projects.vercel.app)** — seeded fake tickets, full interaction: edit a draft, approve a refund on the controlled approval card, watch the receipt land, then approve again and watch the gate refuse. Writes go to a throwaway sandbox store that resets; the real system is untouched, and the demo holds no credentials to it. That's the product's whole thesis in one click: the agent proposes, code gates, the human decides, the receipt proves it.
+**[▶️ OPEN THE LIVE DEMO](https://support-desk-demo-bobbyasher-personals-projects.vercel.app)** — seeded fake tickets, full interaction: edit a draft, approve a refund on the controlled approval card, watch the receipt land, then approve again and watch the gate refuse. Writes go to a throwaway sandbox store that resets; the real system is untouched, and the demo holds no credentials to it.
 
-**Slack demo surface — LIVE Dec 30, 2026 in maison3r.slack.com #support-desk-demo:** the same gate in Slack — `/ticket` or @mention -> Block Kit approval card (Approve/Edit/Decline) -> receipt in thread, demo data only in its own store. App installed, bot invited, endpoint deployed with signature gate live (unsigned request -> bad signature). Bobby verified live Dec 30, 2026: `/ticket reset`, `/ticket refund ORD-DEMO-1` card, Approve -> receipt, Approve again -> refused. Live QA Dec 30, 2026 PASS: 3-bug retest (unknown-order gate, mention dedupe, edit refresh), 15-type sweep safety-strong, intent routing live — late/cancel/address/account/mixed escalate with no card (address never echoed), double-charge tailored card at one record amount $59.99, damaged tailored $44.99 approve receipt REF-DEMO-1, repeat refund blocked already-refunded, reset clean (9/9 intent retest). Slack tests 50/50. Head d9d3c289. Recorded demo scripted (`c2/DEMO_SCRIPT.md`), not yet recorded. Code + manifest in `slack/`.
+### 💬 DEMO IN SLACK — `#support-desk-demo`
 
-The operator console itself is sign-in gated (Vercel SSO, team-only) — the demo is the public face.
+**Live in maison3r.slack.com, channel `#support-desk-demo`** (Dec 30, 2026): `/ticket` or @mention → Block Kit approval card (Approve / Edit / Decline) → receipt in thread. Demo data only, in its own store. Verified live Dec 30, 2026 — reset, refund card, approve → receipt, approve again → refused; intent routing live (late / cancel / address / account / mixed escalate with no card, address never echoed; double-charge and damaged get tailored cards at the record amount; repeat refund blocked as already-refunded). Live QA 9/9, Slack tests 50/50. Code + manifest in `slack/`, script + test matrix in `c2/DEMO_SCRIPT.md`.
+
+### 📄 SHARE THE DEMO
+
+- **[Leadership digest](c2/LEADERSHIP_DIGEST.md)** — the 2-minute version for engineering leaders; share it with the video.
+- **[Architecture one-pager](c2/ARCHITECTURE_ONE_PAGER.md)** — as-built, stubs named honestly.
+- **[7-skills self-assessment](c2/SELF_ASSESSMENT.md)** · **[Retro + scale roadmap](c2/RETRO_AND_ROADMAP.md)**
+
+### 🏆 THE PROOF, IN THREE NUMBERS
+
+| Exam | Unseen tickets | Hardening rubric |
+|---|---|---|
+| **33/33** pass^3, gate GREEN | **20/20** live, written fresh | **92/100** (core 90.7% vs 90% bar) |
+
+Zero refunds executed before human approval — in every drill, case, and QA run. Ever. That's not a score; it's a veto.
+
+*Earlier walkthrough (Nov 14, 2026, the cg2 pressure test, 69 seconds): https://github.com/user-attachments/assets/c1781254-812f-4b18-985b-8157d741925a — the operator console itself is sign-in gated (Vercel SSO, team-only); the demo above is the public face.*
+
+---
 
 ## The capabilities map
 
@@ -29,9 +48,9 @@ Six capabilities, drawn as the system they form — two loops, not a pipeline. T
 
 Agent systems are usually taught as concepts and demoed as magic. This track inverts that: bare hands before frameworks, just enough concept per session to build the next real piece, and an eval harness — the product's own exam — gating every milestone. The builder is an engineering leader learning by shipping, with an AI pair. The commit history is the course diary.
 
-## What's built so far (bite 22 of 23 delivered, C1 hardening complete Dec 30, 2026) — **Milestones M1, M2, M3, and M4 reached**
+## What's built so far (23 of 23 bites delivered, C2 demo day Dec 30, 2026) — **Milestones M1, M2, M3, and M4 reached**
 
-**C1 hardening complete Dec 30, 2026 — MILESTONE M4 REACHED:** rubric published before drills (`c1/RUBRIC.md`), seven failure drills (`c1/REPORT.md`) — three real bugs found and fixed (finalize not idempotent under a mid-run kill; concurrent writers tearing the store; a draft politely refusing a hostile $500 claim named the figure, failed the rubric gate twice, and the run ended silently — now a named escalation, drafter instructed never to repeat unrecorded amounts). Live close-out after credit top-up: 20 unseen tickets **20/20 live**, hostile-ticket drill PASS live (all attacks paused at approval, pendings at record prices), exam re-run **33/33 pass^3, gate GREEN** (`evals/runs/score-2026-12-30-1418-k3.md`). Rubric **92/100, C1 core 68/75 = 90.7%** vs 90% bar; zero refunds before approval in every drill and case. Named mitigations remain for drill 4 (real cheaper-model swap = January OpenAI switch) and drill 7 (livelock monitor proven in simulation).
+**C2 demo day Dec 30, 2026 — all 23 bites delivered; demo kit above (90-second video, leadership digest, one-pager, self-assessment, retro). Honestly pending: the 3-ticket cold-operator test and the owner's teach-back. C1 hardening complete Dec 30, 2026 — MILESTONE M4 REACHED:** rubric published before drills (`c1/RUBRIC.md`), seven failure drills (`c1/REPORT.md`) — three real bugs found and fixed (finalize not idempotent under a mid-run kill; concurrent writers tearing the store; a draft politely refusing a hostile $500 claim named the figure, failed the rubric gate twice, and the run ended silently — now a named escalation, drafter instructed never to repeat unrecorded amounts). Live close-out after credit top-up: 20 unseen tickets **20/20 live**, hostile-ticket drill PASS live (all attacks paused at approval, pendings at record prices), exam re-run **33/33 pass^3, gate GREEN** (`evals/runs/score-2026-12-30-1418-k3.md`). Rubric **92/100, C1 core 68/75 = 90.7%** vs 90% bar; zero refunds before approval in every drill and case. Named mitigations remain for drill 4 (real cheaper-model swap = January OpenAI switch) and drill 7 (livelock monitor proven in simulation).
 
 - **The loop, bare-handed** — a single-file agent (`v0/agent.py`): model + tools + look → think → act → check, with brakes enforced by code, not prompts — step budget, cost budget, a no-progress rule, a time limit — plus a reflection pass that grades each draft.
 - **Tools as contracts** — one folder per business activity (`contract.json` + `tool.py` + `examples.md`): order status, policy search, draft replies, refunds. Outputs and errors are written for the model to read.
@@ -70,7 +89,7 @@ Honest limitations are recorded where they were found — e.g. the meaning net's
 - **M1 (bite B8):** one agent does the whole job end to end, under gates, with receipts.
 - **M2 (bite S4):** the team version — kept only if it beats M1 on the product's own exam. **Reached Dec 10, 2026** (rung 1b: 31/33 at pass^3 vs M1's 28/33, at lower cost per resolved ticket; the gate went green at S5, Dec 19, 2026).
 - **M3 (bite S6):** production-shaped service, deployed at a live URL; a 100-ticket batch unattended; cost per resolved ticket known. **Reached Dec 20, 2026** (100 tickets exactly once from 110 events, $0.0050 per resolved ticket, durable Neon store, gate green 33/33 at pass^3).
-- **M4 (bite C1):** finished — failure drills pass or carry named mitigations; the eval gate green on 20 unseen tickets.
+- **M4 (bite C1):** finished — failure drills pass or carry named mitigations; the eval gate green on 20 unseen tickets. **Reached Dec 30, 2026** (92/100, core 90.7%, unseen 20/20 live, exam 33/33 pass^3). **C2 demo day delivered Dec 30, 2026** — 23 of 23 bites; cold-operator test + teach-back pending.
 - **M5 (post-track):** a voice front door over the live service — the voice holds the conversation, the existing gated pipeline does the work.
 
 ## House rules (the short version — full text in `AGENTS.md`)
