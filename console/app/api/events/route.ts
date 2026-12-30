@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 // (needs a model adapter + key server-side; console holds no keys).
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 export async function GET() {
-  const s = process.env.SUPPORT_DESK_BACKEND_URL ? await backendState() : await readStore();
+  const s = process.env.DEMO_MODE === "1" ? await readStore() : process.env.SUPPORT_DESK_BACKEND_URL ? await backendState() : await readStore();
   const steps: string[] = ["Reading the ticket and gathering the facts"];
   for (const a of s.pending || s.pending_actions || [])
     steps.push(`Prepared a ${a.type} of $${Number(a.amount).toFixed(2)} for ${a.order_id} — waiting at the approval gate`);

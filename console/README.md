@@ -88,3 +88,8 @@ disabled — the console's own password auth is the gate).
 - Verified live Dec 30, 2026: unauth 307→/login + API 401, wrong
   password 401, auth state 19 drafts/0 pending/1 refund from Neon,
   PEND-0001 re-approval refused 409, counts unchanged, events 200.
+
+## Auth switch + demo sandbox (Dec 30, 2026)
+- Operator: Vercel deployment protection (SSO, team-only) is the gate; `CONSOLE_AUTH=vercel-sso` disables the in-app password prompt on that project. Bobby signs in with his Vercel account. Unauthenticated: 302 to Vercel sign-in (verified).
+- Demo: https://support-desk-demo-bobbyasher-personals-projects.vercel.app — separate project, sole env `DEMO_MODE=1` (no backend token / DB credentials). `lib/demo.ts` seeds fake tickets; in-memory throwaway store; banner + reset; gate shape identical (repeat approval 409). Deploy: `python3 ~/workspace/agent-engineering/deploy_console.py support-desk-demo`.
+- Verified live Dec 30, 2026: demo approve once + repeat 409 + decline + reset 2/2/0; real store unchanged 19/0/1.

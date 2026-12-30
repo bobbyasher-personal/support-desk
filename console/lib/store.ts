@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from "fs";
 import path from "path";
 import { Pool } from "pg";
+import { isDemo, demoStore, demoSettings, setDemoSettings } from "./demo";
 
 // Store access, same contract as tools/store.py:
 // - DATABASE_URL set -> Neon Postgres, single-row JSONB
@@ -19,7 +20,7 @@ export class GateError extends Error {}
 // tools/store.py gate runs against Neon. The console project holds
 // no database credentials (Neon env vars are sensitive-type and
 // cannot be copied between Vercel projects).
-const backend = () => process.env.SUPPORT_DESK_BACKEND_URL || null;
+const backend = () => (isDemo() ? null : process.env.SUPPORT_DESK_BACKEND_URL || null); // demo never reaches real backend
 async function callBackend(method: string, path: string, body?: object) {
   const r = await fetch(`${backend()}/api/console${path}`, {
     method,
@@ -35,7 +36,7 @@ async function callBackend(method: string, path: string, body?: object) {
 }
 export async function backendState() { return callBackend("GET", "/state"); }
 
-const dbUrl = () => process.env.DATABASE_URL || null;
+const dbUrl = () => (isDemo() ? null : process.env.DATABASE_URL || null); // demo never reaches Neon
 let pool: Pool | null = null;
 function getPool() { if (!pool) pool = new Pool({ connectionString: dbUrl()!, max: 3 }); return pool; }
 export function storePath() {
@@ -46,6 +47,7 @@ const SELECT = "SELECT data FROM support_desk_store WHERE id = 1";
 const UPSERT = "INSERT INTO support_desk_store (id, data) VALUES (1, $1::jsonb) ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data";
 
 export async function readStore(): Promise<any> {
+  if (isDemo()) return demoStore();
   if (!dbUrl()) return JSON.parse(readFileSync(storePath(), "utf-8"));
   const client = await getPool().connect();
   try {
@@ -57,6 +59,7 @@ export async function readStore(): Promise<any> {
 }
 
 export async function mutateStore<T>(fn: (store: any) => T): Promise<T> {
+  if (isDemo()) return fn(demoStore());
   if (!dbUrl()) {
     const store = JSON.parse(readFileSync(storePath(), "utf-8"));
     const result = fn(store);
@@ -133,6 +136,7 @@ const defaults = () => ({ autonomy: {
 const settingsFile = () => path.join(process.cwd(), ".data", "settings.json");
 
 export async function readSettings(): Promise<any> {
+  if (isDemo()) return demoSettings() || defaults();
   if (backend()) return callBackend("GET", "/settings");
   if (!dbUrl()) {
     try { return { ...defaults(), ...JSON.parse(readFileSync(settingsFile(), "utf-8")) }; }
@@ -147,6 +151,7 @@ export async function readSettings(): Promise<any> {
 }
 
 export async function writeSettings(s: any) {
+  if (isDemo()) return setDemoSettings({ ...defaults(), ...s });
   if (backend()) return callBackend("POST", "/settings", s);
   if (!dbUrl()) {
     mkdirSync(path.dirname(settingsFile()), { recursive: true });

@@ -42,7 +42,8 @@ export default function Console() {
   ].filter((i: Any) => !ignored.includes(i.id));
 
   return <main>
-    <h1>Support Desk — Operator Console</h1>
+    <h1>Support Desk — {state.demo ? "Demo Sandbox" : "Operator Console"}</h1>
+    {state.demo && <div className="card" role="status"><strong>DEMO — fake data.</strong> Full interaction: edit drafts, approve refunds, watch receipts land. Nothing here touches the real store. <button onClick={async () => { await fetch("/api/reset", { method: "POST" }); setIgnored([]); setMsg("Demo reset to seed data."); await load(); }}>Reset demo</button></div>}
     <p className="muted">The agent prepares; you decide. Nothing sends or refunds without your click — the gate is in code, this surface only carries the click.</p>
     {msg && <div className="card" role="status">{msg}</div>}
     <div className="grid">
