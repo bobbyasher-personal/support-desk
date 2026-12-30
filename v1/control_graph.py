@@ -428,14 +428,35 @@ def approval(state):
     return {"decision": decision}
 
 
+def _decide_draft(draft_id, status):
+    """Idempotent draft decision (C1 drill 1, Dec 30, 2026): if the
+    process died after recording the human's decision but before the
+    checkpoint landed, resume re-runs finalize — the decision already
+    in the store IS the human's decision, so re-applying the same
+    status is a no-op read-back, not a re-decision. A *different*
+    status still raises GateError via set_draft_status."""
+    fresh = store_mod.load_store()
+    draft = next((d for d in fresh["drafts"] if d["draft_id"] == draft_id), None)
+    if draft is not None and draft["status"] == status:
+        return draft
+    return store_mod.set_draft_status(draft_id, status)
+
+
 def finalize(state):
     decision = state["decision"]
     approver = decision.get("approver", "human")
     if decision.get("approved"):
-        store_mod.set_draft_status(state["draft_id"], "approved")
+        _decide_draft(state["draft_id"], "approved")
         refund_id = None
         if state.get("pending_id"):
-            record = store_mod.approve_and_execute(state["pending_id"], approver)
+            # Same idempotency: an already-executed pending action means
+            # the refund landed before the kill; read its receipt back
+            # instead of executing (or crashing) again.
+            existing = store_mod.get_pending_action(state["pending_id"])
+            if existing is not None and existing["status"] == "executed":
+                record = existing
+            else:
+                record = store_mod.approve_and_execute(state["pending_id"], approver)
             refund_id = record["refund_id"]
         fresh = store_mod.load_store()
         draft_now = next(d for d in fresh["drafts"] if d["draft_id"] == state["draft_id"])
@@ -446,7 +467,7 @@ def finalize(state):
             receipt["order_status_now"] = fresh["orders"][state["order_ids"][0]]["status"]
         log(f"  [finalize · SPINE] approved. Receipt (read back): {json.dumps(receipt)}")
         return {"receipt": receipt}
-    store_mod.set_draft_status(state["draft_id"], "declined")
+    _decide_draft(state["draft_id"], "declined")
     receipt = {"draft_id": state["draft_id"], "draft_status": "declined",
                "pending_action": state.get("pending_id"),
                "note": "reply declined; any pending action remains at the gate, unexecuted"}

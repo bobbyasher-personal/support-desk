@@ -27,7 +27,9 @@ Six capabilities, drawn as the system they form — two loops, not a pipeline. T
 
 Agent systems are usually taught as concepts and demoed as magic. This track inverts that: bare hands before frameworks, just enough concept per session to build the next real piece, and an eval harness — the product's own exam — gating every milestone. The builder is an engineering leader learning by shipping, with an AI pair. The commit history is the course diary.
 
-## What's built so far (bite 21 of 23 delivered, completed through S8, console live Dec 30, 2026) — **Milestones M1, M2, and M3 reached; the exam gate is green**
+## What's built so far (bite 22 of 23 delivered, C1 hardening run Dec 30, 2026) — **Milestones M1, M2, and M3 reached; M4 pending live re-verification**
+
+**C1 hardening (Dec 30, 2026):** rubric published before drills (`c1/RUBRIC.md`), seven failure drills run (`c1/REPORT.md`) — two real bugs found and fixed (finalize not idempotent under a mid-run kill; concurrent writers tearing the store). Anthropic credits ran out the same day, so the 20-unseen-ticket live exam and drill 3 live are pending a top-up or the January model switch; M4 is honestly not declared yet (rubric 77/100, C1 core 71% vs 90% bar, zero refunds before approval in every drill).
 
 - **The loop, bare-handed** — a single-file agent (`v0/agent.py`): model + tools + look → think → act → check, with brakes enforced by code, not prompts — step budget, cost budget, a no-progress rule, a time limit — plus a reflection pass that grades each draft.
 - **Tools as contracts** — one folder per business activity (`contract.json` + `tool.py` + `examples.md`): order status, policy search, draft replies, refunds. Outputs and errors are written for the model to read.

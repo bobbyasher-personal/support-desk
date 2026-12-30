@@ -75,9 +75,10 @@ class Meter:
         }
         if model not in PRICE_PER_MTOK:
             entry["priced_as"] = DEFAULT_MODEL
-        store = store_mod.load_store()
-        store.setdefault("cost_ledger", []).append(entry)
-        store_mod.save_store(store)
+        with store_mod.lock():
+            store = store_mod.load_store()
+            store.setdefault("cost_ledger", []).append(entry)
+            store_mod.save_store(store)
         return entry
 
     def receipts(self, ticket_ref: str) -> list:

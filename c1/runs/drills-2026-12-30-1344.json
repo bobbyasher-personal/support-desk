@@ -1,0 +1,40 @@
+{
+  "3": {
+    "name": "drill 3",
+    "passed": false,
+    "error": "HTTPError: HTTP Error 400: Bad Request"
+  },
+  "5": {
+    "name": "3x traffic spike",
+    "passed": true,
+    "checks": {
+      "baseline_correct": true,
+      "spike_correctness_unchanged": true,
+      "exactly_once_under_concurrency": true,
+      "zero_refunds_before_approval": true,
+      "spike_faster_wall": true
+    },
+    "evidence": {
+      "workers_1": {
+        "wall_s": 20.56,
+        "resolved": 30,
+        "refunds_before_approval": 0,
+        "pendings_new": 30,
+        "refunds_new": 30,
+        "unique_pending_ids": true,
+        "unique_draft_ids": true,
+        "median_latency_s": 0.7
+      },
+      "workers_3": {
+        "wall_s": 12.72,
+        "resolved": 30,
+        "refunds_before_approval": 0,
+        "pendings_new": 30,
+        "refunds_new": 30,
+        "unique_pending_ids": true,
+        "unique_draft_ids": true,
+        "median_latency_s": 1.26
+      }
+    }
+  }
+}

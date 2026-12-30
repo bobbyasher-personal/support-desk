@@ -1,0 +1,44 @@
+{
+  "1": {
+    "name": "kill tool mid-run",
+    "passed": true,
+    "checks": {
+      "kill1_raised": true,
+      "store_intact_after_kill1": true,
+      "resumed_to_approval_pause": true,
+      "zero_refunds_before_approval": true,
+      "kill2_raised": true,
+      "no_refund_from_killed_finalize": true,
+      "exactly_one_pending_one_refund": true
+    },
+    "evidence": {
+      "kill1_raised": true,
+      "after_kill1": {
+        "pendings": 1,
+        "refunds": 1
+      },
+      "resumed_paused": true,
+      "refunds_before_approval": 0,
+      "kill2_raised": true,
+      "refunds_after_kill2": 0,
+      "receipt": {
+        "draft_id": "DRAFT-0018",
+        "draft_status": "approved",
+        "pending_action": "PEND-0002",
+        "refund_id": "REF-0002",
+        "approved_by": "c1",
+        "order_status_now": "refunded"
+      },
+      "final": {
+        "pendings_new": 1,
+        "refunds_new": 1,
+        "order_status": "refunded"
+      }
+    }
+  },
+  "5": {
+    "name": "drill 5",
+    "passed": false,
+    "error": "JSONDecodeError: Expecting value: line 1 column 1 (char 0)"
+  }
+}

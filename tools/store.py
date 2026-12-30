@@ -32,10 +32,12 @@ When DATABASE_URL is unset, file behavior is byte-identical to before,
 load/save — serverless-friendly, no pooling assumptions.
 """
 
+import contextlib
 import json
 import os
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -97,23 +99,46 @@ def _save_to_db(url: str, store: dict) -> None:
         conn.commit()
 
 
+# C1 drill 5 (Dec 30, 2026): concurrent writers tore the JSON file
+# (readers saw a half-written store) and lost each other's updates.
+# One process-wide lock serializes every load-modify-save; file writes
+# are atomic (temp file + rename) so a reader never sees a torn store.
+# Cross-process concurrency still needs the database backend with
+# table-per-entity transactions — named in c1/RISK_REGISTER.md.
+_LOCK = threading.RLock()
+
+
+@contextlib.contextmanager
+def lock():
+    """Hold across a load-modify-save sequence (re-entrant)."""
+    with _LOCK:
+        yield
+
+
 def load_store() -> dict:
-    url = _database_url()
-    if url:
-        return _load_from_db(url)
-    return json.loads(_active_path().read_text(encoding="utf-8"))
+    with _LOCK:
+        url = _database_url()
+        if url:
+            return _load_from_db(url)
+        return json.loads(_active_path().read_text(encoding="utf-8"))
 
 
 def save_store(store: dict) -> None:
-    url = _database_url()
-    if url:
-        _save_to_db(url, store)
-        return
-    text = json.dumps(store, indent=2) + "\n"
-    try:
-        STORE_PATH.write_text(text, encoding="utf-8")
-    except OSError:
-        _WORKING_COPY.write_text(text, encoding="utf-8")
+    with _LOCK:
+        url = _database_url()
+        if url:
+            _save_to_db(url, store)
+            return
+        text = json.dumps(store, indent=2) + "\n"
+        for target in (STORE_PATH, _WORKING_COPY):
+            try:
+                tmp = target.with_suffix(".tmp")
+                tmp.write_text(text, encoding="utf-8")
+                os.replace(tmp, target)
+                return
+            except OSError:
+                continue
+        raise OSError("store is not writable anywhere")
 
 
 def get_order(order_id: str):
@@ -166,6 +191,11 @@ def _remember_key(store: dict, key, kind: str, record_id: str, result: dict) -> 
 
 def add_draft(ticket_ref: str, draft_text: str, revision_of=None,
               idempotency_key=None) -> dict:
+    with lock():
+        return _add_draft_locked(ticket_ref, draft_text, revision_of, idempotency_key)
+
+
+def _add_draft_locked(ticket_ref, draft_text, revision_of=None, idempotency_key=None):
     store = load_store()
     replay = _idempotent_replay(store, idempotency_key)
     if replay is not None:
@@ -220,6 +250,11 @@ def find_pending_refund(order_id: str):
 
 
 def add_pending_action(action: dict, idempotency_key=None) -> dict:
+    with lock():
+        return _add_pending_action_locked(action, idempotency_key)
+
+
+def _add_pending_action_locked(action, idempotency_key=None):
     store = load_store()
     replay = _idempotent_replay(store, idempotency_key)
     if replay is not None:
@@ -253,6 +288,11 @@ def approve_and_execute(action_id: str, approver: str) -> dict:
     Idempotent by refusal: an action that is not 'awaiting approval'
     cannot be executed - approving twice raises GateError instead of
     refunding twice."""
+    with lock():
+        return _approve_and_execute_locked(action_id, approver)
+
+
+def _approve_and_execute_locked(action_id, approver):
     store = load_store()
     record = next(
         (a for a in store.get("pending_actions", []) if a["action_id"] == action_id),
@@ -293,6 +333,11 @@ def set_draft_status(draft_id: str, status: str) -> dict:
     from the record, not a claim in a trace). Only a draft still
     'awaiting human approval' can transition; anything else raises
     GateError, so a decided draft can never be quietly re-decided."""
+    with lock():
+        return _set_draft_status_locked(draft_id, status)
+
+
+def _set_draft_status_locked(draft_id, status):
     store = load_store()
     draft = next((d for d in store.get("drafts", []) if d["draft_id"] == draft_id), None)
     if draft is None:

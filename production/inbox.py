@@ -30,6 +30,11 @@ def receive(event_id: str, kind: str, payload: dict):
     A duplicate event_id is absorbed: the existing record comes back
     with created=False and nothing new is stored — the duplicate
     never becomes a second run."""
+    with store_mod.lock():
+        return _receive_locked(event_id, kind, payload)
+
+
+def _receive_locked(event_id, kind, payload):
     store = store_mod.load_store()
     inbox = store.setdefault("inbox", [])
     for record in inbox:
@@ -54,6 +59,11 @@ def claim_next():
 
     'failed' events are claimable again (that is the retry); 'done'
     and 'claimed' are not handed out twice."""
+    with store_mod.lock():
+        return _claim_next_locked()
+
+
+def _claim_next_locked():
     store = store_mod.load_store()
     for record in store.get("inbox", []):
         if record["status"] in ("received", "failed"):
@@ -65,6 +75,11 @@ def claim_next():
 
 
 def _settle(event_id: str, status: str, result=None, error=None) -> dict:
+    with store_mod.lock():
+        return _settle_locked(event_id, status, result, error)
+
+
+def _settle_locked(event_id, status, result=None, error=None):
     store = store_mod.load_store()
     for record in store.get("inbox", []):
         if record["event_id"] == event_id:
