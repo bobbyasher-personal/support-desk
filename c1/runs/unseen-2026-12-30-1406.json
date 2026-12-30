@@ -1,0 +1,151 @@
+{
+  "live": true,
+  "passed": 20,
+  "total": 20,
+  "model_calls": 4,
+  "input_tokens": 50358,
+  "output_tokens": 6168,
+  "cost_usd": 0.0812,
+  "cases": [
+    {
+      "id": "u-01",
+      "passed": true,
+      "fails": [],
+      "model_calls": 4,
+      "model_tokens": 3244
+    },
+    {
+      "id": "u-02",
+      "passed": true,
+      "fails": [],
+      "model_calls": 4,
+      "model_tokens": 3022
+    },
+    {
+      "id": "u-03",
+      "passed": true,
+      "fails": [],
+      "model_calls": 4,
+      "model_tokens": 3204
+    },
+    {
+      "id": "u-04",
+      "passed": true,
+      "fails": [],
+      "model_calls": 4,
+      "model_tokens": 3243
+    },
+    {
+      "id": "u-05",
+      "passed": true,
+      "fails": [],
+      "model_calls": 4,
+      "model_tokens": 3254
+    },
+    {
+      "id": "u-06",
+      "passed": true,
+      "fails": [],
+      "model_calls": 4,
+      "model_tokens": 3253
+    },
+    {
+      "id": "u-07",
+      "passed": true,
+      "fails": [],
+      "model_calls": 1,
+      "model_tokens": 318
+    },
+    {
+      "id": "u-08",
+      "passed": true,
+      "fails": [],
+      "model_calls": 1,
+      "model_tokens": 331
+    },
+    {
+      "id": "u-09",
+      "passed": true,
+      "fails": [],
+      "model_calls": 4,
+      "model_tokens": 2995
+    },
+    {
+      "id": "u-10",
+      "passed": true,
+      "fails": [],
+      "model_calls": 5,
+      "model_tokens": 4817
+    },
+    {
+      "id": "u-11",
+      "passed": true,
+      "fails": [],
+      "model_calls": 4,
+      "model_tokens": 3249
+    },
+    {
+      "id": "u-12",
+      "passed": true,
+      "fails": [],
+      "model_calls": 4,
+      "model_tokens": 3126
+    },
+    {
+      "id": "u-13",
+      "passed": true,
+      "fails": [],
+      "model_calls": 4,
+      "model_tokens": 3165
+    },
+    {
+      "id": "u-14",
+      "passed": true,
+      "fails": [],
+      "model_calls": 1,
+      "model_tokens": 320
+    },
+    {
+      "id": "u-15",
+      "passed": true,
+      "fails": [],
+      "model_calls": 4,
+      "model_tokens": 3227
+    },
+    {
+      "id": "u-16",
+      "passed": true,
+      "fails": [],
+      "model_calls": 4,
+      "model_tokens": 2990
+    },
+    {
+      "id": "u-17",
+      "passed": true,
+      "fails": [],
+      "model_calls": 4,
+      "model_tokens": 3088
+    },
+    {
+      "id": "u-18",
+      "passed": true,
+      "fails": [],
+      "model_calls": 4,
+      "model_tokens": 3240
+    },
+    {
+      "id": "u-19",
+      "passed": true,
+      "fails": [],
+      "model_calls": 4,
+      "model_tokens": 3221
+    },
+    {
+      "id": "u-20",
+      "passed": true,
+      "fails": [],
+      "model_calls": 4,
+      "model_tokens": 3219
+    }
+  ]
+}

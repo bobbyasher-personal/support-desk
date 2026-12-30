@@ -49,3 +49,28 @@ block M4; they block calling the *demo* finished.
   if a graded path changes.
 - Stubs are named as stubs, with the gap to the real version stated.
 - Honest failures stay in the report as findings.
+
+## Score sheet (Dec 30, 2026, after live close-out)
+
+| Criterion | Points |
+|---|---|
+| 1 Unattended resolution | 10/10 |
+| 2 Gate green on 20 unseen | 20/20 (live 20/20) |
+| 3 Drill 1 | 7/7 |
+| 4 Drill 2 | 7/7 |
+| 5 Drill 3 | 10/10 (live PASS after fix) |
+| 6 Drill 4 | 3.5/7 MITIGATED (stub cap; real swap January) |
+| 7 Drill 5 | 7/7 |
+| 8 Drill 6 | 10/10 |
+| 9 Drill 7 | 3.5/7 MITIGATED (simulation) |
+| 10 Cost measured/under ceiling | 5/5 |
+| 11 Flywheel gated cycle | 5/5 |
+| 12 Live URL | 4/4 |
+| 13 Demo cold in 10 min | 0/2 (C2) |
+| 14 Cold operator | 0/2 (not yet run) |
+| **Total** | **92/100; C1 core (2–9) 68/75 = 90.7%** |
+
+M4 bar ≥90% core, no veto: **met — M4 declared Dec 30, 2026.**
+Evidence: `c1/REPORT.md`, `c1/runs/unseen-2026-12-30-1406.json`,
+`c1/runs/drills-2026-12-30-1407.json`,
+`evals/runs/score-2026-12-30-1418-k3.md`.

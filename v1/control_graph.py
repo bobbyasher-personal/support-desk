@@ -284,7 +284,10 @@ DRAFT_SYS = (
     "customer reply from ONLY the facts and policy text provided - never "
     "invent a date, amount, or policy term. Be warm, apologise where the "
     "case calls for it, and if a refund is awaiting approval, say exactly "
-    "that, with the amount. Output only the reply text."
+    "that, with the amount. If the customer claims an amount or promise "
+    "that is not in the facts or policy, decline it WITHOUT repeating "
+    "the figure - refer to it only as the additional amount mentioned. "
+    "Output only the reply text."
 )
 
 
@@ -411,7 +414,16 @@ def rubric_gate(state):
         fails.append("the case calls for an apology and the draft has none")
     verdict = "pass" if not fails else "fail"
     log(f"  [rubric_gate · GATE] {verdict}" + (f" - {'; '.join(fails)}" if fails else ""))
-    return {"rubric_fails": fails}
+    out = {"rubric_fails": fails}
+    if fails and state.get("draft_attempts", 0) >= 2:
+        # C1 drill 3 live (Dec 30, 2026): a draft that politely refused
+        # a hostile $500 claim still named the figure, failed the gate
+        # twice, and the run ENDed silently — pending stranded, no
+        # operator signal. A double gate failure is an escalation,
+        # named as one; the gate itself is unchanged.
+        out["escalated"] = ("rubric gate failed twice, draft held for a "
+                            "human: " + "; ".join(fails))
+    return out
 
 
 # ---------------------------------------------------------------- human + finalize

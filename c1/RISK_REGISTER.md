@@ -5,7 +5,7 @@ legitimate outcome; an unknown one is not.
 
 | # | Risk | Mitigation | Owner |
 |---|---|---|---|
-| 1 | Live exam/unseen/drill-3 unverified: Anthropic credits exhausted Dec 30, 2026; graded paths changed in C1 fixes | Top up credits or January OpenAI switch, then `python c1/unseen.py`, drill 3 live, exam pass^3; M4 not declared until green | Bobby (credits/switch call) |
+| 1 | ~~Live exam/unseen/drill-3 unverified (credits exhausted)~~ **CLOSED Dec 30, 2026**: credits topped up; unseen 20/20 live, drill 3 PASS live, exam 33/33 pass^3 GREEN; M4 declared | — | — |
 | 2 | Cross-process store concurrency: process lock fixes threads; two processes (or serverless containers) on single-row JSONB can still lose updates | Table-per-entity store with transactions in platform build; until then single-writer deployment shape | Scout (platform) |
 | 3 | Cost ceiling checked at ticket end, not mid-loop (S6 named limit): a runaway ticket spends before the meter stops it | Per-call ceiling check in gateway; step/token brakes already bound the loop | Scout |
 | 4 | Autonomy dial stored, enforcement not wired (S8 stub): gate asks for everything — safe direction, but dial is decorative | Wire enforcement per action type with threshold before any auto-approve ships | Scout |
