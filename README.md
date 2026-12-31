@@ -89,7 +89,7 @@ Honest limitations are recorded where they were found — e.g. the meaning net's
 - **M1 (bite B8):** one agent does the whole job end to end, under gates, with receipts.
 - **M2 (bite S4):** the team version — kept only if it beats M1 on the product's own exam. **Reached Dec 10, 2026** (rung 1b: 31/33 at pass^3 vs M1's 28/33, at lower cost per resolved ticket; the gate went green at S5, Dec 19, 2026).
 - **M3 (bite S6):** production-shaped service, deployed at a live URL; a 100-ticket batch unattended; cost per resolved ticket known. **Reached Dec 20, 2026** (100 tickets exactly once from 110 events, $0.0050 per resolved ticket, durable Neon store, gate green 33/33 at pass^3).
-- **M4 (bite C1):** finished — failure drills pass or carry named mitigations; the eval gate green on 20 unseen tickets. **Reached Dec 30, 2026** (92/100, core 90.7%, unseen 20/20 live, exam 33/33 pass^3). **C2 demo day delivered Dec 30, 2026** — 23 of 23 bites; cold-operator test + teach-back pending.
+- **M4 (bite C1):** finished — failure drills pass or carry named mitigations; the eval gate green on 20 unseen tickets. **Reached Dec 30, 2026** (92/100, core 90.7%, unseen 20/20 live, exam 33/33 pass^3). **C2 demo day delivered Dec 30, 2026** — 23 of 23 bites; cold-operator test pending; teach-back skipped Dec 31, 2026.
 - **M5 (post-track):** a voice front door over the live service — the voice holds the conversation, the existing gated pipeline does the work.
 
 ## House rules (the short version — full text in `AGENTS.md`)
