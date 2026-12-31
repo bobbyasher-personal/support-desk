@@ -5,7 +5,9 @@
   "scripts": {
     "dev": "next dev -p 3100",
     "build": "next build",
-    "start": "next start -p 3100"
+    "start": "next start -p 3100",
+    "test:e2e": "playwright test",
+    "test:e2e:live": "PW_BASE_URL=https://support-desk-demo-bobbyasher-personals-projects.vercel.app playwright test"
   },
   "dependencies": {
     "next": "16.5.3",
@@ -14,6 +16,7 @@
     "react-dom": "19.2.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^24",
     "@types/pg": "^8.23.1",
     "@types/react": "^19",

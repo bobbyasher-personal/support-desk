@@ -93,3 +93,26 @@ disabled — the console's own password auth is the gate).
 - Operator: Vercel deployment protection (SSO, team-only) is the gate; `CONSOLE_AUTH=vercel-sso` disables the in-app password prompt on that project. Bobby signs in with his Vercel account. Unauthenticated: 302 to Vercel sign-in (verified).
 - Demo: https://support-desk-demo-bobbyasher-personals-projects.vercel.app — separate project, sole env `DEMO_MODE=1` (no backend token / DB credentials). `lib/demo.ts` seeds fake tickets; in-memory throwaway store; banner + reset; gate shape identical (repeat approval 409). Deploy: `python3 ~/workspace/agent-engineering/deploy_console.py support-desk-demo`.
 - Verified live Dec 30, 2026: demo approve once + repeat 409 + decline + reset 2/2/0; real store unchanged 19/0/1.
+
+## Playwright regression suite (MEH-25, Dec 31, 2026)
+
+Deterministic browser regression for the demo sandbox — built before
+the M5 voice front door so voice adds a surface on a tested base.
+
+```bash
+npm run test:e2e        # local console, DEMO_MODE=1, seeded fake data
+npm run test:e2e:live   # public demo sandbox (PW_BASE_URL override)
+```
+
+6 tests (`e2e/demo.spec.ts`, serial, store reset before each): demo
+loads with cards at record prices ($59.99 / $44.99, no $500 anywhere),
+approve → receipt lands, approve-again replay refused 409 with exactly
+one receipt, draft decline, ignore-leaves-waiting, reset restores seed.
+
+Named stubs: (1) no ticket-submit UI in the sandbox — hostile-ticket
+intake is the Slack surface (live QA 9/9, Dec 30, 2026); the gate
+property is asserted here on the seeded card. (2) Live run from this
+VM: sandbox answers 200 via curl, but headless Chromium cannot tunnel
+through the VM egress proxy (`ERR_TUNNEL_CONNECTION_FAILED`) — live
+mode is CI-ready and expected green where direct egress exists.
+Never point the suite at the operator SSO console or the real store.
