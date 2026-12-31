@@ -91,9 +91,12 @@ Cold-operator test pending. Teach-back skipped Dec 31, 2026.
 
 ## Roadmap
 
+Adopted Dec 31, 2026, from the Codex architecture review (`c2/CODEX_REVIEW_819c952.pdf` — learning project 9.5/10, transactional app 5.5/10): prove safe execution before a payment pilot, and before voice.
+
 1. **January 2027** — claim API credits (Jan 5), switch model to OpenAI behind the same gate, exam must hold 33/33
-2. **M5 voice front door** — call in, hostile demand, gate refuses out loud; Playwright suite already in place first
-3. **Platform product** — real intake, operator accounts, table-per-entity store, document-level permissions, one real customer
+2. **M4.5 reliability** — the three real-payment blockers, each with acceptance tests: approval authority (MEH-26 — verified operator identity bound to the exact proposal version; agent credentials cannot approve), transactional state (MEH-27 — table-per-entity store, conditional updates; two workers approving one action produce one refund), crash recovery (MEH-28 — claim leases, bounded retries, dead letters, provider reconciliation; crash after simulated payment success reconciles to one refund)
+3. **M5 voice front door** — call in, hostile demand, gate refuses out loud; Playwright suite already in place first
+4. **Platform product** — real intake, operator accounts, document-level permissions, one real customer
 
 ## Repo map
 
